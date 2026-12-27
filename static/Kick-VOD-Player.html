@@ -191,14 +191,14 @@
      layout width and never asks the browser to measure the label during a seek. */
   .seek-capsule-shape::before {
     content:""; position:absolute; left:50%; top:50%; display:block;
-    width:100%; height:12px; border:0; border-radius:999px;
+    width:12px; height:12px; border:0; border-radius:50%;
     background:linear-gradient(135deg,#ff5a72 0%,#ff1744 42%,#e6002d 100%);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.34);
-    transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.136));
+    transform:translate(-50%,-50%);
     transform-origin:center;
-    transition:transform .16s cubic-bezier(.16,1,.3,1),height .16s cubic-bezier(.16,1,.3,1),
-      border-radius .16s cubic-bezier(.16,1,.3,1);
-    will-change:transform;
+    transition:width .15s cubic-bezier(.16,1,.3,1),height .15s cubic-bezier(.16,1,.3,1),
+      border-radius .15s cubic-bezier(.16,1,.3,1);
+    will-change:width,height;
   }
   .seek-capsule-value {
     position:absolute; left:50%; top:50%; width:max-content; height:auto;
@@ -208,7 +208,7 @@
     font-variant-numeric:tabular-nums; white-space:nowrap; visibility:hidden; opacity:0;
   }
   .seek-capsule.feedback .seek-capsule-shape::before {
-    height:32px; border-radius:999px;
+    width:var(--capsule-width,48px); height:32px; border-radius:999px;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.30);
   }
   .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; transition:none !important; }
@@ -224,8 +224,8 @@
   .seek-capsule.feedback.zero .seek-capsule-shape::before { border-radius:50%; }
   .seek-capsule.hiding { opacity:1; }
   .seek-capsule.hiding .seek-capsule-shape::before {
-    height:12px; border-radius:999px;
-    transform:translate(-50%,-50%) scaleX(.136);
+    width:12px; height:12px; border-radius:50%;
+    transform:translate(-50%,-50%);
   }
   .seek-capsule.hiding .seek-capsule-value { opacity:0; }
   .seek-row.scrubbing .seek-capsule { transition:none !important; }
@@ -246,8 +246,8 @@
     visibility:hidden !important; pointer-events:none !important;
   }
   .seek-row.pointer-hover .seek-capsule:not(.feedback):not(.hiding) .seek-capsule-shape::before {
-    height:20px; border-radius:999px;
-    transform:translate(-50%,-50%) scaleX(.409);
+    width:20px; height:20px; border-radius:50%;
+    transform:translate(-50%,-50%);
   }
   #seekBar {
     position:absolute; z-index:5; inset:0; appearance:none; -webkit-appearance:none;
@@ -330,7 +330,7 @@
   .volume-percent {
     /* A translucent red capsule matching the seek feedback bubble; its width grows around the same center axis. */
     position:absolute; left:0; right:auto; top:75px; bottom:auto; display:flex; align-items:center; justify-content:center;
-    width:32px; min-width:32px; height:32px; box-sizing:border-box; padding:0 10px; margin:0;
+    width:48px; min-width:48px; height:32px; box-sizing:border-box; padding:0 10px; margin:0;
     transform:translateX(-50%); transform-origin:center;
     border:0 !important; outline:0 !important; border-radius:999px;
     background:linear-gradient(135deg,rgba(255,90,114,.82) 0%,rgba(255,23,68,.79) 45%,rgba(218,0,43,.82) 100%);
@@ -338,7 +338,7 @@
     color:rgba(255,255,255,.99); text-align:center; text-indent:0;
     font:500 14px/1 Roboto,Arial,Helvetica,sans-serif; letter-spacing:-.12px;
     font-variant-numeric:tabular-nums; text-shadow:0 1px 2px rgba(80,0,12,.32); white-space:nowrap; pointer-events:none;
-    opacity:0; transition:width .24s cubic-bezier(.22,.61,.36,1),opacity .12s ease;
+    opacity:0; transition:opacity .12s ease;
   }
   .volume-percent.burst { animation:volumePercentBurst .28s cubic-bezier(.16,1,.3,1) both; }
   @keyframes volumePercentBurst {
@@ -956,17 +956,27 @@
 
   function updateVolumeControls() {
     const current = video.muted ? 0 : video.volume;
-    volumeBar.value = String(current);
-    scheduleSaveArchiveVolume();
-    volumeBar.style.setProperty('--volume', `${current * 100}%`);
+    const value = String(current);
+    // The native range element has already moved under the pointer. Writing
+    // its value back on every input event makes Chromium redo range styling.
+    if (!volumePointerAdjusting && volumeBar.value !== value) volumeBar.value = value;
+    const fill = `${current * 100}%`;
+    if (volumeBar.style.getPropertyValue('--volume') !== fill) {
+      volumeBar.style.setProperty('--volume', fill);
+    }
     const volumeLabel = String(Math.round(current * 100));
-    volumePercent.textContent = volumeLabel;
-    // Keep pointer-driven volume changes free of synchronous layout reads.
-    // Approximate digit width is sufficient for this tiny numeric capsule.
-    volumePercent.style.width = `${Math.max(32, 20 + volumeLabel.length * 8)}px`;
-    $('muteButton').innerHTML = current <= 0.001 ? MUTED_ICON : VOLUME_ICON;
-    $('muteButton').setAttribute('aria-label', current <= 0.001 ? 'Unmute' : 'Mute');
-    $('muteButton').title = current <= 0.001 ? 'Unmute' : 'Mute';
+    if (volumePercent.textContent !== volumeLabel) volumePercent.textContent = volumeLabel;
+    if (!volumePointerAdjusting) scheduleSaveArchiveVolume();
+
+    const muted = current <= 0.001;
+    const muteButton = $('muteButton');
+    const iconState = muted ? 'muted' : 'audible';
+    if (muteButton.dataset.volumeState !== iconState) {
+      muteButton.innerHTML = muted ? MUTED_ICON : VOLUME_ICON;
+      muteButton.dataset.volumeState = iconState;
+      muteButton.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+      muteButton.title = muted ? 'Unmute' : 'Mute';
+    }
   }
   function mediaTimelineBounds() {
     let start = 0;
@@ -1160,10 +1170,16 @@
   function updateScrubSeekControls(target, bounds = scrubBounds) {
     if (!bounds || bounds.duration <= 0 || !Number.isFinite(target)) return;
     const progress = Math.max(0, Math.min(100, (target - bounds.start) / bounds.duration * 100));
-    seekBar.value = String(Math.round(progress * 10));
-    seekRow.style.setProperty('--seek-position', `${progress}%`);
-    $('currentTime').textContent = formatPlayerClock(Math.max(0, target - bounds.start));
-    durationTime.textContent = formatPlayerClock(bounds.duration);
+    const sliderValue = String(Math.round(progress * 10));
+    if (seekBar.value !== sliderValue) seekBar.value = sliderValue;
+    const seekPosition = `${progress}%`;
+    if (seekRow.style.getPropertyValue('--seek-position') !== seekPosition) {
+      seekRow.style.setProperty('--seek-position', seekPosition);
+    }
+    const currentLabel = formatPlayerClock(Math.max(0, target - bounds.start));
+    if ($('currentTime').textContent !== currentLabel) $('currentTime').textContent = currentLabel;
+    const durationLabel = formatPlayerClock(bounds.duration);
+    if (durationTime.textContent !== durationLabel) durationTime.textContent = durationLabel;
   }
   function updateSeekControls() {
     if (scrubActive && Number.isFinite(scrubTarget) && scrubBounds) {
@@ -1746,9 +1762,10 @@
     const previewTimeBottom = Math.max(0, previewBottom - 34);
     timelinePreview.style.transform = `translate3d(${previewX}px, ${-(previewBottom + 6)}px, 0) translateX(-50%)`;
     previewTime.style.transform = `translate3d(${previewX}px, ${-previewTimeBottom}px, 0) translateX(-50%)`;
-    previewTime.textContent = formatPlayerClock(targetTime);
-    timelinePreview.hidden = false;
-    previewTime.hidden = false;
+    const timeLabel = formatPlayerClock(targetTime);
+    if (previewTime.textContent !== timeLabel) previewTime.textContent = timeLabel;
+    if (timelinePreview.hidden) timelinePreview.hidden = false;
+    if (previewTime.hidden) previewTime.hidden = false;
   }
   function updateTimelinePreview(event) {
     const targetTime = latestTimelineTargetTime;
@@ -1757,17 +1774,19 @@
       ? Math.max(0, Math.min(Number(storyboardManifest.frame_count || 1) - 1,
           Math.floor(Math.max(0, targetTime) / (Number(storyboardManifest.interval_seconds) || 2) + 1e-7)))
       : null;
+    const timeBucket = scrubActive && window.__SAM_NATIVE_MODE && storyboardFrame === null
+      ? Math.round(targetTime * 8) / 8
+      : Math.round(targetTime * 2) / 2;
     const key = storyboardFrame !== null
       ? `vod:storyboard:${storyboardFrame}`
-      : `${liveMode ? 'live' : 'vod'}:${Math.round(targetTime * 2) / 2}`;
+      : `${liveMode ? 'live' : 'vod'}:${timeBucket}`;
     thumbnailActive = true;
     const token = thumbnailToken;
     let sequence = 0;
 
     // Browser mode uses the hidden decoder for the large intermediate frame.
-    // Native mode already gets that frame from the primary libmpv surface, so
-    // it must not start a second full-frame drag pump. The hidden decoder is
-    // retained only as the small-card fallback for VODs without a storyboard.
+    // Native mode already gets that frame from libmpv; its hidden decoder is
+    // only a lower-rate source for the small hover card.
     if (scrubActive && !window.__SAM_NATIVE_MODE) {
       if ((liveMode && liveThumbnailUrl) || storyboardFrame !== null) {
         queueAccurateSeekPreviewFrame(targetTime, 'scrub');
@@ -1775,14 +1794,18 @@
         sequence = ++thumbnailRequestSequence;
         queueAccurateSeekPreviewFrame(targetTime, 'scrub', {token, sequence});
       }
-    } else if (scrubActive && window.__SAM_NATIVE_MODE && !liveMode && storyboardFrame === null) {
+    }
+
+    // Dedupe before queueing native thumbnail work. Otherwise every pointer
+    // frame retargets the hidden decoder even though the displayed bucket did
+    // not change, which makes the preview perpetually chase the cursor.
+    if (key === lastTimelinePreviewKey) return;
+    lastTimelinePreviewKey = key;
+
+    if (scrubActive && window.__SAM_NATIVE_MODE && !liveMode && storyboardFrame === null) {
       sequence = ++thumbnailRequestSequence;
       queueThumbnailFrame(targetTime, key, token, sequence);
     }
-
-    // Keep the compact hover card on its own slower thumbnail cadence.
-    if (key === lastTimelinePreviewKey) return;
-    lastTimelinePreviewKey = key;
     if (!sequence) sequence = ++thumbnailRequestSequence;
     if (!liveMode || !livePreviewHasFrame) timelinePreview.classList.add('waiting-frame');
 
@@ -1896,6 +1919,8 @@
   function finishVolumePointerAdjust() {
     if (!volumePointerAdjusting) return;
     volumePointerAdjusting = false;
+    // Persist once after the user's hand leaves the slider, not on every move.
+    saveArchiveVolume();
     if (document.activeElement === volumeBar) volumeBar.blur();
     if (!volumeHoverZone.matches(':hover')) scheduleHideVolumePopup(180);
     if (!videoPanel.matches(':hover')) hideVideoControls();
@@ -1911,10 +1936,10 @@
   volumeBar.addEventListener('pointercancel', finishVolumePointerAdjust);
   window.addEventListener('blur', finishVolumePointerAdjust);
   volumeBar.addEventListener('input', () => {
-    const previous = video.muted ? 0 : video.volume;
     const value = Math.max(0, Math.min(1, Number(volumeBar.value)));
-    video.volume = value;
-    video.muted = value <= 0.001;
+    if (Math.abs(video.volume - value) > 0.0005) video.volume = value;
+    const shouldMute = value <= 0.001;
+    if (video.muted !== shouldMute) video.muted = shouldMute;
     if (value > 0.001) rememberedVolume = value;
     updateVolumeControls();
   });
@@ -1932,7 +1957,7 @@
     seekFeedbackIntroPending = false;
     seekRow.classList.remove('unified-seek-active');
     seekFeedback.classList.remove('feedback', 'zero', 'hiding', 'intro');
-    seekFeedbackShape.style.removeProperty('--capsule-scale');
+    seekFeedbackShape.style.removeProperty('--capsule-width');
     seekFeedbackValue.textContent = '';
     if (resetTotal) seekFeedbackSum = 0;
   }
@@ -1940,15 +1965,15 @@
   const seekFeedbackMeasureContext = seekFeedbackMeasureCanvas.getContext('2d');
   function setSeekFeedbackWidth(total) {
     if (total === 0) {
-      seekFeedbackShape.style.setProperty('--capsule-scale', String(32 / 88));
+      seekFeedbackShape.style.setProperty('--capsule-width', '32px');
       return;
     }
-    // Canvas text measurement does not trigger a DOM layout read. The pill itself
-    // is a fixed-width layer and expands only through compositor transform.
+    // Canvas measurement avoids a synchronous DOM layout read; animate the
+    // actual capsule width so rounded ends remain rounded while it expands.
     seekFeedbackMeasureContext.font = '500 14px Roboto,Arial,Helvetica,sans-serif';
     const labelWidth = seekFeedbackMeasureContext.measureText(seekFeedbackValue.textContent || '').width;
-    const targetWidth = Math.max(38, Math.min(88, Math.ceil(labelWidth + 20)));
-    seekFeedbackShape.style.setProperty('--capsule-scale', String(targetWidth / 88));
+    const targetWidth = Math.max(48, Math.min(88, Math.ceil(labelWidth + 26)));
+    seekFeedbackShape.style.setProperty('--capsule-width', `${targetWidth}px`);
   }
   function hideSeekCapsule(delay = 1250) {
     window.clearTimeout(seekFeedbackTimer);
@@ -1963,7 +1988,7 @@
         window.clearTimeout(seekFeedbackIntroDelayTimer);
         seekFeedbackIntroPending = false;
         seekFeedback.classList.remove('hiding', 'feedback', 'zero', 'intro');
-        seekFeedbackShape.style.removeProperty('--capsule-scale');
+        seekFeedbackShape.style.removeProperty('--capsule-width');
         seekFeedbackValue.textContent = '';
         seekFeedbackSum = 0;
       }, 270);
@@ -2047,7 +2072,6 @@
       video.fastSeek(target);
     }
     updateScrubSeekControls(target, scrubBounds);
-    clearSeekFeedback(true);
   }
   function queueScrubPointerUpdate(clientX) {
     queuedScrubPointerX = clientX;
@@ -3207,11 +3231,18 @@
   $('forward10').addEventListener('click', () => seekByOffset(10));
   $('back60').addEventListener('click', () => seekByOffset(-60));
   $('forward60').addEventListener('click', () => seekByOffset(60));
+  let lastPlaybackUiUpdateAt = 0;
   video.addEventListener('timeupdate', () => {
+    // Scrub UI is driven directly from pointer coordinates at display refresh.
+    // Native state/timeupdate callbacks must not overwrite that local position.
+    if (scrubActive) return;
+    const now = performance.now();
+    if (now - lastPlaybackUiUpdateAt < 100) return;
+    lastPlaybackUiUpdateAt = now;
     const bounds = mediaTimelineBounds();
     $('timeInfo').textContent = `${formatPlayerClock(Math.max(0, video.currentTime - bounds.start))} / ${formatPlayerClock(bounds.duration)}`;
     updateSeekControls();
-    scheduleChatRender(false, null, scrubActive ? 90 : 0);
+    scheduleChatRender(false, null, 120);
   });
   for (const event of ['seeked','loadedmetadata','play','pause']) video.addEventListener(event, () => {
     if (event === 'loadedmetadata') pendingSeekTarget = null;
