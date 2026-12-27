@@ -1,3 +1,8 @@
+1.10.4
+- Reduced the seek capsule to 32 px high with a 13 px label.
+- Width now follows a linear accumulated-time scale: 32 px at zero, then exactly +4 px for every 5 seconds, independent of glyph widths.
+- The playhead anchor remains centered while the capsule moves along the timeline.
+
 1.10.3
 - Fixed the volume bubble transform origin by preserving translateX(-50%) inside its scale keyframes, keeping the animation centered.
 - Explicitly sized the zero-volume bubble to 32×32 px with a circular border radius.
