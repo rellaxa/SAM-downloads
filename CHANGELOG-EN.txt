@@ -1,3 +1,8 @@
+1.10.2
+- The seek capsule and volume percentage bubble now share one entrance animation: quick expansion, a slight overshoot, then a settle at 100%.
+- The volume animation runs when its bubble first appears, not on every value change.
+- Seek capsule width is set on appearance and stays fixed while consecutive key presses update only the accumulated number.
+
 1.10.1
 - The dashboard now opens in a regular Google Chrome tab instead of a separate Chrome App Window.
 - The volume bubble is circular at zero and smoothly expands in width with the displayed value.
