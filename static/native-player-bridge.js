@@ -168,7 +168,9 @@
           state.seeking = true;
           invoke('seek', target, !!fast);
           dispatch('seeking');
-          dispatch('timeupdate');
+          // fast seeks are pointer-driven; the timeline paints locally per RAF.
+          // Let the regular native state stream publish timeupdate after release.
+          if (!fast) dispatch('timeupdate');
         },
         removeAttribute(name) {
           if (String(name).toLowerCase() !== 'src') { element.removeAttribute(name); return; }
