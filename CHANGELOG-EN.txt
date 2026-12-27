@@ -1,3 +1,7 @@
+1.10.5
+- Seek capsule width is derived from the rendered label with a fixed 10 px inset on each side: values with the same digit count keep the same width, and an additional digit makes the capsule wider.
+- The zero state remains a 32×32 px circle. Centered positioning and the one-time entrance pop animation are preserved.
+
 1.10.4
 - Reduced the seek capsule to 32 px high with a 13 px label.
 - Width now follows a linear accumulated-time scale: 32 px at zero, then exactly +4 px for every 5 seconds, independent of glyph widths.
