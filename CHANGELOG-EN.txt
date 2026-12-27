@@ -1,0 +1,250 @@
+1.9.6
+- Fixed libmpv OpenGL surface startup order. In 1.9.5 the WebEngine overlay appeared before QOpenGLWidget initialization, and resizeEvent hid the video widget while videoRect was still empty. Qt therefore never delivered initializeGL() and context() remained invalid.
+- The WebEngine overlay now stays hidden while QOpenGLWidget is exposed and initialized. The HTML UI is shown and loaded only after the OpenGL Render Context is created.
+- Added OpenGL vendor/renderer/version and context-state diagnostics.
+
+1.9.5
+- Fixed the Windows black video surface caused by Qt Quick/QRhi defaulting to Direct3D 11 while libmpv Render API and QOpenGLWidget require OpenGL. A single top-level window cannot correctly composite widgets using different graphics APIs.
+- Before QApplication and the first QQuickWidget are created, SAM now calls `QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)`. It also sets `QSG_RHI_BACKEND=opengl` and `QT_OPENGL=desktop`, while retaining shared OpenGL contexts and the OpenGL surface format.
+- The launcher enforces the matching backend, and the dependency installer verifies that PySide6 Qt Quick accepts OpenGL.
+- The selected graphics backend is written to `mpv-player.log` for easier diagnosis.
+- Real playback/composition still requires validation on Windows with the user's GPU drivers.
+
+1.9.4
+- Fixed libmpv initialization by removing `osc=False`. OSC is an mpv Lua script, not a core libmpv option; the bundled static build has no Lua/OSC script, so libmpv rejected the option before player creation.
+- SAM's existing HTML controls remain the only UI; mpv's own OSC is not needed.
+- Expanded dependency verification so the installer initializes libmpv with the same core options as the native player, catching unsupported options before application startup.
+
+1.9.4
+- Fixed the libmpv runtime checksum in the dependency installer. The download URL targets `v0.41.0-da4789c-static`, but 1.9.2 used the SHA-256 from the adjacent non-static build. The installer now verifies the DLL against the checksum published for the exact static release asset: `3f0d7693fc9689d733b507d264d1acfaf3be0863b92b5043d6ce210f73b5363e`.
+- Updated the startup banner, HTTP Server header and documentation version. No other playback architecture changes in this patch.
+
+1.9.2
+- Replaced the LibVLC host with libmpv 0.41.0 through Qt's OpenGL Render API. The primary
+  frame is rendered into QOpenGLWidget while the existing HTML UI is composited above it
+  by the same Qt top-level window; no separate LibVLC HWND is used.
+- A single media engine owns primary audio/video playback and A/V synchronization. The
+  separate native video HWND used by previous builds is removed, avoiding a split-window
+  composition path.
+- Timeline dragging sends coalesced `absolute+keyframes` seeks to libmpv; releasing the
+  pointer sends one `absolute+exact` seek. Arrow/J/L first request a fast keyframe image and
+  then commit the precise position after a short display window. Audio/video pause together
+  during pointer scrubbing, then the original play/pause state returns.
+- VOD is opened directly by libmpv through SAM's local byte-range HTTP endpoint. Live DVR
+  uses the local HLS manifest. Browser decoding remains independent and is used only for
+  small timeline thumbnails, not the primary video.
+- Preserved the HTML player, chat, synchronization, VOD storyboards and Live DVR thumbnail
+  cache. Fixed seek-capsule collapse so CSS transform transitions are not overridden.
+- Added the libmpv dependency installer, requirements file, DLL SHA-256 verification,
+  `mpv-player.log` diagnostics and `--mpv` startup. VLC is no longer required.
+- Static syntax/package checks pass. Real Windows playback, Qt/OpenGL composition,
+  fullscreen, hardware decoding and A/V sync still require validation on Windows.
+
+1.9.1
+- Fixed Qt WebChannel loading in native mode. The SAM player page is served from a local HTTP server, so Chromium blocked direct access to `qrc:///qtwebchannel/qwebchannel.js` as a local-resource request.
+- The native host now extracts Qt's bundled `qwebchannel.js` from PySide6 resources and serves it from the same-origin `/qwebchannel.js` route without weakening Chromium security settings.
+- Added explicit diagnostics when the PySide6 WebChannel resource cannot be read or the local route is not prepared.
+- Once QWebChannel initializes, the JavaScript bridge can deliver `openMedia`, `play`, `pause`, and other commands to Python/LibVLC. This removes the confirmed blocker that prevented playback commands from reaching LibVLC in 1.9.0.
+
+1.9.0
+- Added an automatic HTML5 fallback when LibVLC cannot open a recording or create video output. The reason remains visible in the player, and playback position/state are restored where possible.
+- Fixed a critical LibVLC startup failure: removed stale `reset_frame()` calls left behind after the memory-callback output was removed. Previously, `openMedia()` raised AttributeError before `player.play()`, so the video never opened.
+- Restored LibVLC's standard native Win32 HWND video output. VLC can use its normal video output and hardware decoding without copying every frame into Python.
+- Moved the HTML interface into a separate transparent frameless overlay window synchronized with the VLC window's client area. Chat, controls, and timeline preview remain above the video.
+- Added native-player diagnostics in `native-player.log`: source opening, HWND, `play()` result, decoder state, video-output dimensions, seeks, and errors.
+- Initial pause now occurs only after the video output appears; fixed the delayed-pause scheduling so it is not cancelled before execution.
+- Preserved LibVLC 3.x, the current seeking flow, storyboards, and the independent Live DVR thumbnail preview. VLC 4 is not enabled.
+
+1.8.8
+- Added an optional native desktop host built with Qt WebEngine and LibVLC. LibVLC renders the primary video and audio while the existing SAM HTML interface stays above the native video surface.
+- Timeline dragging sends coalesced positional seek requests to the primary LibVLC decoder; releasing the pointer performs one accurate seek. The integration targets stable LibVLC 3.x: its API has no b_fast flag, so positional seeks run while playback is temporarily muted.
+- The decoder stays active but silent during dragging, then restores the original volume and play/pause state. Live DVR can use the recording elapsed-time hint when LibVLC has not reported the HLS playlist length yet.
+- Completed-VOD storyboards and server-side Live DVR thumbnails remain an independent preview system and are never stretched over the main video.
+- The standard launcher selects native mode when PySide6, python-vlc and 64-bit VLC are installed; otherwise it preserves the browser-based mode.
+- Added a separate dependency installer and local-URL validation before media is passed to LibVLC.
+
+1.8.7
+- While dragging the seek bar, the main player now displays frames decoded directly from the source video at its native resolution. Storyboards and server-generated Live DVR thumbnails remain in the small hover-preview card and are no longer enlarged across the player.
+- Arrow keys, J, and L now use the same full-resolution source-frame preview while the main decoder completes its accurate seek. A shared latest-wins queue rate-limits requests and can retarget an active seek.
+- The main seek-preview canvas now matches the source video's dimensions instead of using a fixed 960-pixel width.
+- Fixed horizontal timeline jitter on pointerdown: timer widths are no longer changed when dragging starts, and both time labels keep stable layout slots.
+
+1.8.6
+- Timeline dragging no longer seeks the main video. The seek thumb, played rail, and time readout update directly from pointer coordinates via requestAnimationFrame; custom Pointer Events handling replaces native range dragging so slider motion is independent of decoder speed.
+- Intermediate frames are rendered in a separate canvas layer during dragging, using completed-VOD storyboards, the server-side Live Thumbnail Cache, or the fallback preview for VODs without a storyboard. Releasing the pointer performs one precise seek to the final target.
+- For VODs without a storyboard, intermediate thumbnail generation during dragging is limited to roughly 5 fps, and the separate preview decoder is not retargeted more frequently than that. The seek thumb itself continues updating at display refresh rate.
+- Arrow, J, and L seeking now uses a latest-wins queue: an active main-video seek is not canceled by every repeated key press; only the newest target is retained. For VODs without a storyboard, keyboard seeking no longer starts a parallel seek in a second hidden video decoder; it uses an existing storyboard/Live preview or an already cached frame.
+- Repeated chat updates during keyboard seeking are coalesced to reduce unnecessary UI work.
+
+1.8.5
+- Moved the volume percentage bubble down slightly while keeping the minus hint in its original position. The volume rail is now dynamically aligned to the center of the Mute button, including Live DVR layouts, instead of drifting over the Go Live button. Clicking Mute also reveals the volume control.
+- During timeline dragging, the main video now displays intermediate frames through rate-limited seeks (using fast keyframe seeking where supported). Requests are throttled to roughly one every 180 ms and only the latest target is queued. The seek thumb, progress rail, and time label update independently of decoding.
+- Releasing the seek bar performs an accurate final seek. Playback resumes only after that seek completes when playback was active before dragging. Intermediate frames are available whether the video was initially playing or paused.
+- Completed-VOD storyboards and the server-side Live DVR preview introduced in 1.8.4 remain unchanged.
+
+1.8.4
+- Live DVR timeline preview now obtains frames server-side from the local `video.ts` instead of seeking a separate hidden HLS video decoder. Each request reads only the HLS byte-range segment matching the target position.
+- The first request for a segment generates a set of thumbnails at up to 2 fps with FFmpeg and caches them in memory. Moving within the same segment reuses the cached frames without starting another decode.
+- Live preview requests use a sequential latest-wins pump with rate limiting; stale responses are discarded. The preview frame and timestamp continue moving independently of frame acquisition.
+- Completed-VOD storyboards and the regular hidden-decoder fallback for VODs without a storyboard remain unchanged.
+
+1.8.3
+- Restored the 1.6.5 latest-wins preview behavior: while the hidden decoder is seeking, a newer pointer position can retarget that in-flight seek. Retargeting is limited to once every 64 ms and works for regular VOD and Live DVR, during both hover and slider dragging.
+- Removed the 190 ms quiet-period debounce before requesting Live DVR frames while dragging. The latest pointer position is now sent to the single-request queue immediately.
+- Reduced the regular preview request interval from 180 ms to 80 ms. Paused/dragging Live DVR now uses the same interval instead of 280 ms. Active Live playback keeps its fast path, with seek retargeting capped at 64 ms.
+- Preserved the single in-flight seek, stale-frame rejection, completed-VOD storyboard path, independent preview-frame positioning, and main seekbar/chat optimizations.
+
+1.8.2
+- Fixed Live timeline preview lag during passive hover while playback is running. In hover mode, a new pointer target can immediately retarget the hidden decoder's in-flight seek instead of waiting for an obsolete seek to finish. Retargeting is rate-limited and only enabled during active Live playback.
+- Removed the additional 280 ms frame-request interval for Live hover during playback. The queue still keeps only the latest pointer position; slider dragging, paused hover, and regular VOD storyboard preview are unchanged.
+
+1.8.1
+- Rewrote the fallback thumbnail acquisition path: one hidden decoder performs one seek at a time, and the queue stores only the latest request. An in-flight seek is no longer retargeted on every pointer movement; stale results are discarded after the seek completes.
+- In Live DVR, thumbnail acquisition during timeline dragging is debounced until the pointer pauses briefly. The preview frame and timestamp continue to follow the pointer independently; the image appears only when it is ready.
+- Dragging the main seek bar no longer seeks the main video every 340 ms or rebuilds chat rows every 90 ms. During the drag, only the native slider position and time readout update; the final seek and chat refresh happen once on release.
+- The DVR seekable range is frozen during dragging, preventing HLS buffer updates from rewriting the native range value underneath the pointer.
+- Storyboard preview for completed VODs is unchanged. If a storyboard is absent, VOD preview continues to use its separate hidden video decoder.
+
+1.8.0
+- Live preview now uses independent update lanes: the preview frame and timestamp move separately from image acquisition. The frame uses `translate3d`, while timeline/player geometry is cached and refreshed only when layout or viewport geometry changes.
+- The Live DVR thumbnail queue now follows a latest-wins policy. While the hidden decoder is seeking, a newer pointer request redirects the active seek destination instead of building a backlog of obsolete seeks. Stale results are still discarded.
+- Regular VOD frame acquisition and storyboard handling are unchanged. When a storyboard has not been generated, a saved recording continues to use the fallback hidden video decoder.
+- Added a blue-cyan gradient to the storyboard button and moved it between Play and Folder; its loading and ready states are preserved.
+
+1.7.9
+- Replaced the storyboard button label with a redesigned compact icon; generation shows a subtle spinner and completion shows a checkmark.
+- Live DVR preview stays blank until the frame for the current pointer position is ready; stale intermediate frames are no longer displayed.
+- Removed the outer shadow from the volume percentage bubble while preserving its inner highlights.
+
+1.7.8
+- Disabled automatic storyboard generation on startup, recording completion, MERGE, and TS-to-MP4 remux.
+- Added a separate round SB button on completed MP4 archive cards. Storyboard generation starts only after an explicit click.
+- Storyboard status checks are now read-only and never enqueue generation.
+- The player logs an explicit message when storyboard thumbnails are actually activated for preview.
+
+- Added storyboard thumbnail generation for completed local MP4 VODs: one frame every 2 seconds, with 100 frames per WebP sheet.
+- On startup, the manager scans completed archives and queues missing or outdated storyboards for sequential background FFmpeg processing. Newly completed recordings, merged VODs, and MP4 files created by manual remux are queued automatically as well.
+- Storyboards are stored in a dedicated `storyboard` folder inside each recording folder. The index validates the source MP4 size and modification time to avoid serving stale thumbnails.
+- Completed VOD timeline previews now use cached storyboard sheets instead of seeking a hidden video decoder. The player keeps at most two sheets in memory and preloads an adjacent sheet.
+- Live DVR and videos opened manually through the local file picker keep the existing preview mechanism.
+
+1.7.6
+- Timeline preview now paints useful intermediate frames while the frame for the pointer's latest position is being prepared, rather than waiting only for the newest request. Hover thumbnails use approximate `fastSeek` instead of exact seeking, reducing seek latency. The request interval is 180 ms and the preview canvas is restored to its previous 352×198 size.
+- Vertically optically centered the arrow glyph in the MERGE button. The capsule dimensions and spacing are unchanged.
+
+1.7.5
+- Timeline previews no longer synchronously encode every frame as JPEG. Frames are cached as ImageBitmaps, stale requests are discarded before painting, and the internal preview canvas is slightly smaller without changing its on-screen size.
+- Live chat polling is now sequential, drains accumulated JSONL chunks immediately, and uses a 650 ms follow-up interval without overlapping requests. Jumping to the latest messages is instantaneous and keeps the feed attached to the bottom as new messages arrive.
+
+1.7.4
+- Increased the SAVED RECORDINGS divider thickness to 2 px and softened its gradient fade, keeping the join with the MERGE frame lighter and smoother.
+
+1.7.3
+- The MERGE button frame now uses the same gradient as the SAVED RECORDINGS divider, carrying the line’s gradient around the button border without a separate lighter join.
+
+1.7.2
+- Moved the MERGE button to the right of the divider; the divider gradient visually continues into the button frame. Restored the original SAVED RECORDINGS heading spacing.
+- Volume and mute state are saved per recording and restored when reopening it.
+
+v1.7.1
+- The SAVED RECORDINGS divider now visually connects directly to the Merge button, with no gap. The button receives a more integrated border and subtle gradient while keeping the existing interface style.
+
+v1.7.0
+- Added automatic discovery of likely stream segments using platform, channel, normalized title, date and recording-time proximity (up to two hours between adjacent parts).
+- Integrated the merge action into the SAVED RECORDINGS heading, alongside its horizontal divider.
+- The candidate list still allows individual parts to be excluded; merging starts immediately without a second confirmation dialog.
+- Added FFmpeg concat-demuxer merging with stream copy and no re-encoding. Audio/video stream compatibility is checked first.
+- Each merged recording is created in the same channel folder as its source parts, without creating an extra platform folder. It gets its own metadata.json and a combined chat.jsonl with timestamps remapped to the continuous output timeline. Originals are preserved.
+- Merging is available for completed MP4 recordings. Incompatible codecs/stream parameters are reported instead of silently re-encoding.
+
+v1.6.13
+- Shifted the Actions heading slightly to the right.
+- The main video now shows throttled intermediate frames while scrubbing; playback resumes on release.
+- Made the volume bubble slightly more transparent.
+- Sync preserves the latest-chat position when the user was already at the bottom.
+- Added per-VOD local playback-position persistence and restore.
+
+v1.6.12
+- Quality menus now show one resolution per entry without FPS suffixes (1080p, 720p, etc.); saved values such as 1080p60 map to the matching resolution.
+- Archive-card video size now uses two decimal places.
+- Intermediate timeline preview frames are decoded sequentially during scrubbing, throttled to about 3 fps.
+- The volume percentage uses a translucent, dimensional red gradient capsule; its burst plays on the first keyboard volume change and once per wheel gesture, never on mouse slider adjustment.
+- The volume slider remains visible while the mouse button is held.
+- config.json is not included in the archive; saved channels, Twitch token and user settings are left untouched.
+
+v1.6.11
+- Fixed WinError 87 during channel checks: Streamlink is no longer launched with an empty executable path.
+- Empty or cross-OS paths for Streamlink, FFmpeg, FFprobe, Chrome and Chat Downloader are repaired on startup; valid user-selected paths are preserved.
+- Removed the local config.json accidentally included in the previous build, so ZIP extraction no longer overwrites user settings or channel lists.
+
+v1.6.10
+- Quality dropdown now shows best first, then available resolutions from highest to lowest; worst is omitted.
+- Centered the selected quality text without changing capsule dimensions.
+- Archive-card video sizes now show three decimal places.
+- Card duration now floors seconds like the video player clock; the time format is unchanged.
+- Slightly increased archive-card metric typography.
+
+1.6.9
+- Fixed archive identifier validation to support Unicode/Cyrillic stream-title folders and longer timestamped folder names.
+- Restored card actions for newer archives: automatic player loading of metadata/chat/video, archive deletion, and opening the archive folder.
+- Kept path-traversal protection, archive-root containment checks, and Windows-invalid character rejection.
+- Active and completed archive cards now display dates as DD.MM.YY (for example, 26.12.26).
+
+1.6.8
+- The main video is no longer seeked on every range input while dragging; only the final position is committed on release.
+- Thumbnail extraction is disabled during scrubbing; only already-cached frames are shown.
+- Timeline preview updates are coalesced with requestAnimationFrame; thumbnail seeks run sequentially at roughly one every 300 ms, keeping only the latest pointer position.
+- The hidden preview video now uses preload=metadata instead of preload=auto.
+- Repeated keyboard seeks are limited to roughly 5 commits per second; the final position is still committed immediately on key release.
+
+1.6.7
+- Chat rendering is incremental: existing rows are retained, new rows are appended, and rows outside the visible time window are pruned gradually.
+- The user's scroll position is preserved when older messages are removed.
+- Chat updates during seek-bar dragging are throttled to approximately 11 times per second.
+- Messages timestamped before the video start are excluded from the chat timeline.
+- Loading an archive with an empty chat now clears the previous archive's messages and displays the empty state correctly.
+
+1.6.5
+- Raised the 0 reset button clear of the slider center marker without changing the label-to-slider spacing.
+- Removed press displacement from last messages; its hit area matches the visible pill.
+- Made the last messages pill more transparent.
+- Forwarded wheel input over the pill to the chat list so it no longer blocks scrolling.
+
+1.6.4
+- Restored the v1.6.2 seek-bubble animation: smooth capsule expansion, original size, and collapse back to the round seek thumb.
+- All other v1.6.3 changes are retained.
+
+1.6.3
+- Enlarged the Log disclosure button in Channels & monitoring.
+- Reworked the seek bubble animation: removed text measurements and animated geometry changes; the pop now uses transform only, with a slightly smaller maximum size.
+- Refined the Sync and Choose stream icons.
+- Further reduced the gap between the Manual adjustment helper text and its slider.
+- Added a floating last messages button. It appears instantly only while the chat is scrolled up and returns to the latest messages for the current playback position.
+
+1.6.2
+- Styled the Log disclosure as a compact pill matching the status badges.
+- Fixed the Chat offset 0 button shifting sideways when pressed; reduced the gap between its helper text and slider.
+- A seek bubble that has disappeared now starts a fresh accumulation on its next appearance.
+
+1.6.1
+- The Log panel under Channels & monitoring is collapsed by default and can be expanded or collapsed with its disclosure arrow.
+- Removed horizontal movement and animation from the Chat offset 0 button on hover and press.
+- Renamed Another stream to Choose stream.
+- Disabled text selection on the video timeline edge timers, including double-click selection.
+- Player v30: slightly reduced the peak scale of the timeline seek bubble (from 1.16 to 1.08).
+- Reduced the gap between the Manual adjustment helper text and its slider.
+
+1.6.0
+- Player v29: moved the Chat offset reset button directly above the center tick and enlarged the tick.
+- New recording folders use the stream title followed by the local date and time in DD.MM.YYYY HH-MM format, without seconds. Invalid Windows filename characters are sanitized, and same-minute duplicates receive a numbered suffix.
+- Player v28: keyboard seeking commits intermediate positions while an arrow key is held, instead of waiting until it is released.
+- Timeline seek capsule now appears after the played rail updates; the pop animation is shorter and snappier.
+- Chat actions now use larger Sync and Another stream icons with soft gradient bubble styling and no outline frame.
+- Manual chat adjustment now moves chat forward when dragged right; a centered zero marker and one-click 0 reset make exact alignment easy.
+- Rebuilt from the clean 1.5.102 baseline.
+- Timeline seek capsule: larger (32px), faster symmetric expansion; value text stays vertically centered without a vertical travel effect.
+- Volume hints: constant-size opacity flashes for keyboard volume changes; wheel hint follows the active direction and remains visible only while the wheel burst continues. Mouse-drag volume changes do not show hints.
+- Volume popup: closes immediately when the pointer leaves its hover zone; slider focus is released after mouse adjustment.
+- Space always controls Play/Pause, including when a player button or volume slider was previously focused; native button activation is suppressed.
+- Auto continues to queue an immediate check for the selected channel only. OFFLINE and CHECKING now share the same sort priority, preserving row position during the transition.
+- Version numbering moves to 1.6.x.

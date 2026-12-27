@@ -1,0 +1,3 @@
+# Qt desktop host and python-mpv bindings.
+PySide6>=6.8,<7
+mpv==1.0.8

@@ -1,0 +1,30 @@
+Third-party runtime components used by Stream Archive Manager 1.9.6
+
+libmpv 0.41.0 (Windows x86_64)
+- Runtime DLL: libmpv/mpv-2.dll
+- Downloaded by Install-MPV-Dependencies.bat from:
+  https://github.com/ben-ic/libmpv-win64/releases/tag/v0.41.0-da4789c-static
+- Upstream source: https://github.com/mpv-player/mpv
+- The selected prebuilt DLL is a static build. Its release notes state that FFmpeg,
+  libass, libplacebo, zlib and other dependencies are linked into mpv-2.dll.
+- SHA-256:
+  3f0d7693fc9689d733b507d264d1acfaf3be0863b92b5043d6ce210f73b5363e
+  Published asset metadata: https://github.com/ben-ic/libmpv-win64/releases/expanded_assets/v0.41.0-da4789c-static
+- License: GPL-2.0-or-later for this prebuilt distribution. See the upstream project
+  and release repository for complete license texts and notices.
+
+python-mpv 1.0.8
+- Python package installed from PyPI as `mpv==1.0.8`.
+- Project: https://github.com/jaseg/python-mpv
+- PyPI: https://pypi.org/project/python-mpv/1.0.8/
+- License: GPL-2.0-or-later / LGPL-2.1-or-later as indicated by the project metadata.
+
+PySide6
+- Installed from PyPI by the dependency installer.
+- Project and licensing information: https://wiki.qt.io/Qt_for_Python
+- Qt for Python is available under LGPLv3/GPLv3 and commercial terms. The installer
+  installs official PySide6 wheels; it does not bundle them in this SAM archive.
+
+This notice identifies the external components required by the optional native player.
+The SAM archive does not redistribute the DLL or Python wheels; the installer fetches
+and verifies the libmpv binary at setup time.

@@ -1,0 +1,3250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stream VOD Player v30 · Live DVR</title>
+<link rel="icon" type="image/svg+xml" href="static/vod-player-icon.svg">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #08090b;
+    --chat-bg: #101216;
+    --line: #272b32;
+    --text: #f0f2f5;
+    --muted: #9ba3ad;
+    --accent: #53a5ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+  button, select, input[type=search] {
+    background: #242a33; border: 1px solid #3a424e; color: var(--text);
+    border-radius: 7px; padding: 8px 11px; font: inherit;
+  }
+  button { cursor: pointer; transition: background .14s, border-color .14s, transform .14s; }
+  button:hover { background: #303945; border-color: #566273; }
+  button:active { transform:none !important; }
+  button.primary { background: #267dd3; border-color: #267dd3; color: white; font-weight: 650; }
+  button.primary:hover { background: #348de3; }
+  button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  button svg { width: 17px; height: 17px; flex: 0 0 auto; }
+  code { color: #b9dfff; }
+  .app { width: 100%; height: 100dvh; margin: 0; padding: 0; }
+  header { display: none; }
+
+  /* Large, reusable archive picker. It is also used to switch VODs in-place. */
+  .loader {
+    width: 100%; height: 100dvh; min-height: 0; overflow: auto;
+    display: flex; align-items: center; justify-content: center;
+    padding: clamp(18px, 4vh, 46px) clamp(18px, 4vw, 64px);
+    background: radial-gradient(ellipse at 50% 0%, #172333 0%, #0c1017 48%, #08090b 100%);
+  }
+  .load-shell {
+    width: min(1450px, 100%); padding: clamp(24px, 3vw, 42px);
+    border: 1px solid #303947; border-radius: 18px;
+    background: linear-gradient(145deg, rgba(28,34,44,.97), rgba(17,21,28,.98));
+    box-shadow: 0 22px 80px rgba(0,0,0,.42);
+  }
+  .loader-head { display:flex; align-items:center; gap:18px; margin-bottom:30px; }
+  .loader-brand-icon {
+    display:grid; place-items:center; width:62px; height:62px; flex:0 0 62px;
+    color:#fff; border-radius:16px; background:linear-gradient(145deg,#36a0ff,#246ac0);
+    box-shadow:0 8px 26px rgba(45,133,218,.26);
+  }
+  .loader-brand-icon svg { width:31px; height:31px; }
+  .loader-title-wrap { min-width:0; flex:1; }
+  .eyebrow { color:#80bfff; font-size:11px; font-weight:750; letter-spacing:.14em; text-transform:uppercase; margin-bottom:5px; }
+  .loader-head h1 { margin:0; font-size:clamp(23px,2.4vw,32px); line-height:1.15; font-weight:700; letter-spacing:-.025em; }
+  .loader-head p { margin:8px 0 0; color:#aab4c1; font-size:14px; }
+  .file-count-pill { display:flex; align-items:center; gap:8px; padding:9px 13px; border:1px solid #354354; border-radius:999px; background:#1b2633; color:#c6d9ed; font-size:12px; white-space:nowrap; }
+  .file-count-pill svg { width:16px; height:16px; color:#7ebdff; }
+  .load-grid { width:100%; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+  .file-card {
+    display:flex; flex-direction:column; min-width:0; min-height:272px; padding:22px;
+    border:1px solid #343e4c; border-radius:13px; background:rgba(9,13,19,.47);
+    transition:border-color .15s, background .15s;
+  }
+  .file-card:focus-within, .file-card:hover { border-color:#4d6c8d; background:rgba(18,27,39,.8); }
+  .file-card-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:19px; }
+  .file-icon {
+    display:grid; place-items:center; width:48px; height:48px; border:1px solid #3b4e63;
+    border-radius:12px; background:#1c2a39; color:#8bc5ff;
+  }
+  .file-icon svg { width:24px; height:24px; }
+  .file-step { color:#8392a4; font-size:10px; font-weight:750; letter-spacing:.13em; }
+  .file-card strong { display:block; font-size:17px; font-weight:680; margin-bottom:7px; }
+  .file-card p { color:#9da9b7; font-size:12px; line-height:1.5; margin:0 0 18px; min-height:54px; }
+  .file-input { display:none; }
+  .file-picker-row { display:flex; align-items:center; gap:10px; min-width:0; margin-top:auto; }
+  .file-pick {
+    display:inline-flex; align-items:center; justify-content:center; gap:8px; flex:0 0 auto;
+    min-height:40px; padding:9px 13px; border:1px solid #45617d; border-radius:8px;
+    background:#203247; color:#dcedff; font-weight:650; font-size:12px;
+  }
+  .file-pick:hover { background:#29425e; border-color:#6596c6; }
+  .file-pick svg { width:16px; height:16px; color:#8fc8ff; }
+  .file-name { display:block; min-width:0; overflow:hidden; color:#8d9bab; font-size:11px; line-height:1.4; text-overflow:ellipsis; white-space:nowrap; }
+  .file-name.selected { color:#a7e6bd; }
+  .load-actions { width:100%; display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:24px 0 0; }
+  .load-main-actions { display:flex; align-items:center; gap:10px; }
+  .load-open { display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:45px; padding:11px 20px; font-size:13px; }
+  .load-open svg { width:18px; height:18px; }
+  .load-back { display:inline-flex; align-items:center; gap:8px; min-height:43px; padding:10px 15px; font-size:12px; }
+  .load-back[hidden] { display:none; }
+  .status { flex:1 1 260px; color:#a4afbd; font-size:12px; }
+  .status.error { color:#ff9b9b; }
+  .status.ok { color:#8ee0ad; }
+
+  /* Theatre layout: video and chat fill the viewport; footer controls sit below both. */
+  #workspace {
+    --chat-width: 15%;
+    display:none; flex-direction:column; width:100%; height:100dvh; min-height:0;
+    margin:0; overflow:hidden; background:#000;
+  }
+  .workspace-grid {
+    display:grid; flex:1 1 auto; min-height:0; min-width:0;
+    grid-template-columns:minmax(0,1fr) 8px minmax(210px,var(--chat-width));
+    gap:0; align-items:stretch; width:100%; height:auto; overflow:hidden;
+  }
+  .splitter {
+    position:relative; z-index:8; width:8px; height:100%; cursor:col-resize;
+    touch-action:none; user-select:none; background:#0c0e12; outline:none;
+  }
+  .splitter::before { content:""; position:absolute; top:0; bottom:0; left:3px; width:2px; background:#303640; transition:background .12s,width .12s,left .12s; }
+  .splitter:hover::before,.splitter:focus-visible::before,.workspace-grid.resizing .splitter::before { left:2px; width:4px; background:var(--accent); }
+  body.resizing, body.resizing * { cursor:col-resize !important; user-select:none !important; }
+  .video-panel { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; padding:0; border:0; border-radius:0; background:#000; }
+  video { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-height:none; object-fit:contain; background:#000; border:0; border-radius:0; }
+  .video-meta,.quick-controls,.hint { display:none !important; }
+
+  /* Custom controls styled after Kick's player. They overlay the video and do not change its height. */
+  .video-controls {
+    position:absolute; z-index:6; left:0; right:0; bottom:0; padding:30px 22px 54px;
+    color:#f5f7fa; background:linear-gradient(180deg,transparent 0%,rgba(0,0,0,.12) 30%,rgba(0,0,0,.48) 100%);
+    opacity:1; transition:opacity .16s ease;
+  }
+  .video-panel.controls-hidden .video-controls { opacity:0; pointer-events:none; }
+  .video-panel.controls-visible .video-controls { opacity:1; pointer-events:auto; }
+  .playback-feedback {
+    position:absolute; z-index:9; inset:0; display:grid; place-items:center;
+    pointer-events:none; opacity:0;
+  }
+  /* The parent overlay must become visible too; otherwise the animated SVG
+     remains hidden behind the parent's opacity:0. */
+  .playback-feedback.show { opacity:1; }
+  .playback-feedback-icon {
+    position:relative; display:grid; place-items:center; width:92px; height:92px;
+    border:0; border-radius:0; color:#fff; background:transparent; box-shadow:none;
+    opacity:0; transform:scale(.78); filter:drop-shadow(0 3px 12px rgba(0,0,0,.48));
+  }
+  .playback-feedback-icon svg { width:66px; height:66px; }
+  .playback-feedback.show .playback-feedback-icon { animation:playbackFeedback .72s cubic-bezier(.16,.76,.28,1) both; }
+  @keyframes playbackFeedback {
+    0% { opacity:0; transform:scale(.78); }
+    24% { opacity:1; transform:scale(1.08); }
+    42% { opacity:1; transform:scale(1); }
+    100% { opacity:0; transform:scale(1.04); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .playback-feedback.show .playback-feedback-icon {
+      animation:none; opacity:1; transform:scale(1);
+    }
+    .seek-capsule.feedback.intro .seek-capsule-shape { animation:none; }
+  }
+  .video-panel.cursor-hidden { cursor:none; }
+  .video-panel.cursor-hidden * { cursor:none !important; }
+  /* The playhead position and the expanding capsule shape are separate layers:
+     the outer zero-size anchor moves along the rail, while the inner pill grows
+     symmetrically around that anchor. This prevents the horizontal trailing-edge effect. */
+  .seek-row {
+    position:relative; left:0; display:block; flex:1 1 194px; min-width:72px; width:auto; height:38px; margin:0 10px;
+    cursor:pointer; touch-action:pan-y; user-select:none;
+  }
+  .seek-track {
+    position:absolute; z-index:1; left:0; right:0; top:50%; height:4px;
+    transform:translateY(-50%); overflow:hidden; border-radius:999px;
+    background:rgba(255,255,255,.30); pointer-events:none;
+    transition:height .16s cubic-bezier(.25,.8,.25,1);
+  }
+  .seek-played {
+    position:absolute; top:0; left:0; height:100%; width:var(--seek-position,0%); z-index:2;
+    border-radius:inherit; pointer-events:none;
+    background:linear-gradient(to right,#ff0033 0%,#ff0033 80%,#ff2791 100%);
+    box-shadow:none; transition:width .11s linear;
+  }
+  .seek-row.unified-seek-active .seek-played { transition:width .11s linear; }
+  .seek-row.scrubbing .seek-played { transition:none; }
+  .seek-capsule {
+    position:absolute; z-index:7; left:var(--seek-position,0%); top:50%;
+    width:0; height:0; margin:0; padding:0; border:0;
+    opacity:1; pointer-events:none;
+    transition:left .11s linear,opacity .12s ease;
+  }
+  .seek-capsule-shape {
+    position:absolute; left:0; top:0; display:block;
+    box-sizing:border-box; width:88px; min-width:88px; height:32px; padding:0;
+    border:0; border-radius:999px; background:transparent; box-shadow:none;
+    transform:translate(-50%,-50%); transform-origin:center;
+  }
+  /* A fixed-size compositor layer grows with transform only. It never changes
+     layout width and never asks the browser to measure the label during a seek. */
+  .seek-capsule-shape::before {
+    content:""; position:absolute; left:50%; top:50%; display:block;
+    width:100%; height:12px; border:0; border-radius:50%;
+    background:linear-gradient(135deg,#ff5a72 0%,#ff1744 42%,#e6002d 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.34);
+    transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.136));
+    transform-origin:center;
+    transition:transform .20s cubic-bezier(.22,.8,.2,1),height .20s cubic-bezier(.22,.8,.2,1),
+      border-radius .20s cubic-bezier(.22,.8,.2,1);
+    will-change:transform;
+  }
+  .seek-capsule-value {
+    position:absolute; left:50%; top:50%; width:max-content; height:auto;
+    display:flex; align-items:center; justify-content:center; min-width:0; margin:0; padding:0;
+    transform:translate(-50%,-50%); transform-origin:center; transition:none !important; text-align:center; line-height:1;
+    color:#fff; font:500 14px/1 Roboto,Arial,Helvetica,sans-serif; letter-spacing:-.12px;
+    font-variant-numeric:tabular-nums; white-space:nowrap; visibility:hidden; opacity:0;
+  }
+  .seek-capsule.feedback .seek-capsule-shape::before {
+    height:32px; border-radius:999px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.30);
+  }
+  .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; transition:none !important; }
+  .seek-capsule.feedback.intro .seek-capsule-shape {
+    animation:seekCapsuleIntro .34s cubic-bezier(.22,1,.36,1) both;
+  }
+  @keyframes seekCapsuleIntro {
+    0% { transform:translate(-50%,-50%) scale(.74); }
+    54% { transform:translate(-50%,-50%) scale(1.045); }
+    78% { transform:translate(-50%,-50%) scale(.985); }
+    100% { transform:translate(-50%,-50%) scale(1); }
+  }
+  .seek-capsule.feedback.zero .seek-capsule-shape::before { border-radius:50%; }
+  .seek-capsule.hiding { opacity:1; }
+  .seek-capsule.hiding .seek-capsule-shape::before {
+    height:12px; border-radius:50%;
+    transform:translate(-50%,-50%) scaleX(.136);
+  }
+  .seek-capsule.hiding .seek-capsule-value { opacity:0; }
+  .seek-row.scrubbing .seek-capsule { transition:none !important; }
+  .seek-row.scrubbing .seek-capsule-shape::before { transition:none !important; }
+  .video-panel.paused .seek-capsule:not(.feedback):not(.hiding) { opacity:1; }
+  /* Keep the transport geometry locked during keyboard seek: hide controls visually,
+     never remove them from flex layout, so the timeline cannot stretch or jump. */
+  .video-controls.keyboard-seeking .control-left #playButton,
+  .video-controls.keyboard-seeking .control-right > :not(.duration-time) {
+    visibility:hidden !important; pointer-events:none !important;
+  }
+  .seek-row.pointer-hover .seek-track { height:4.8px; }
+  .video-panel.paused .seek-capsule:not(.feedback):not(.hiding) { opacity:1; }
+  /* Keep the transport geometry locked during keyboard seek: hide controls visually,
+     never remove them from flex layout, so the timeline cannot stretch or jump. */
+  .video-controls.keyboard-seeking .control-left #playButton,
+  .video-controls.keyboard-seeking .control-right > :not(.duration-time) {
+    visibility:hidden !important; pointer-events:none !important;
+  }
+  .seek-row.pointer-hover .seek-capsule:not(.feedback):not(.hiding) .seek-capsule-shape::before {
+    height:20px; transform:translate(-50%,-50%) scaleX(.227);
+  }
+  #seekBar {
+    position:absolute; z-index:5; inset:0; appearance:none; -webkit-appearance:none;
+    display:block; width:100%; height:100%; margin:0; padding:0; border:0;
+    outline:none; cursor:pointer; background:transparent; opacity:0; pointer-events:none;
+  }
+  /* The visual seek thumb is driven by pointer coordinates, not the browser's
+     native range drag. This keeps it independent from media decoder activity. */
+  .seek-frame-overlay {
+    position:absolute; z-index:4; inset:0; display:block; width:100%; height:100%;
+    object-fit:contain; pointer-events:none; background:#000;
+  }
+  .seek-frame-overlay[hidden] { display:none !important; }
+  #seekBar::-webkit-slider-runnable-track { height:30px; border:0; background:transparent; }
+  #seekBar::-moz-range-track { height:30px; border:0; background:transparent; }
+  #seekBar::-webkit-slider-thumb {
+    -webkit-appearance:none; appearance:none; width:1px; height:1px; margin:0;
+    border:0; background:transparent; box-shadow:none;
+  }
+  #seekBar::-moz-range-thumb { width:1px; height:1px; border:0; background:transparent; box-shadow:none; }
+  .timeline-preview {
+    position:fixed; z-index:30; left:0; bottom:0; width:244px; padding:0;
+    box-sizing:border-box; border:1px solid rgba(255,255,255,.96); border-radius:10px;
+    background:#080a0d; box-shadow:0 6px 20px rgba(0,0,0,.28); overflow:hidden; pointer-events:none;
+    transform:translate3d(0,0,0) translateX(-50%); will-change:transform;
+  }
+  .timeline-preview[hidden] { display:none !important; }
+  .timeline-preview.waiting-frame #previewCanvas { visibility:hidden; }
+  #previewCanvas { display:block; width:242px; height:136px; border:0; border-radius:9px; background:#080a0d; object-fit:cover; }
+  .timeline-preview-time {
+    position:fixed; z-index:31; left:0; bottom:0; display:inline-flex; align-items:center; justify-content:center;
+    transform:translate3d(0,0,0) translateX(-50%); will-change:transform; box-sizing:border-box; width:max-content; min-width:0;
+    padding:9px 10px; border:0; border-radius:999px;
+    color:#f4f6f9; background:rgba(13,16,21,.56); box-shadow:0 2px 8px rgba(0,0,0,.18);
+    text-align:center; font-size:13px; font-weight:600; line-height:1.15; font-variant-numeric:tabular-nums; white-space:nowrap; pointer-events:none;
+  }
+  .timeline-preview-time[hidden] { display:none !important; }
+  .control-row { display:flex; align-items:center; gap:12px; min-height:42px; width:100%; }
+  .control-left,.control-right { display:flex; align-items:center; gap:10px; min-width:0; flex:0 0 auto; }
+  .control-left { gap:18px; }
+  .control-right { margin-left:0; gap:9px; }
+  /* Netflix-inspired transport: clean glyphs, no enclosing pill or control outlines. */
+  .player-btn {
+    display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; flex:0 0 38px;
+    padding:0; border:0 !important; border-radius:4px; outline:0; box-shadow:none;
+    color:#fff; background:transparent; opacity:.96; transition:opacity .14s ease,background .14s ease;
+  }
+  .player-btn:hover,.player-btn:focus-visible { background:transparent; border:0 !important; outline:0; box-shadow:none; opacity:.78; }
+  .player-btn svg { width:23px; height:23px; }
+  #playButton { width:56px; height:52px; flex-basis:56px; border-radius:0; margin-right:2px; }
+  #playButton svg { width:44px; height:44px; }
+  .volume-control {
+    display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; padding:0;
+    overflow:visible; border:0 !important; border-radius:0; outline:0; background:transparent; box-shadow:none;
+    flex:0 0 42px;
+  }
+  .volume-control .player-btn { width:42px; height:42px; min-height:42px; flex:0 0 42px; border-radius:0; background:transparent; }
+  .volume-control { position:relative; }
+  .volume-control::before { content:''; position:absolute; inset:-12px -9px; }
+  #muteButton { width:42px; height:42px; min-height:42px; flex:0 0 42px; }
+  .volume-control #muteButton:hover,.volume-control #muteButton:focus-visible { border:0 !important; outline:0; background:transparent; box-shadow:none; opacity:.78; }
+  /* Netflix-style floating volume control: a bare vertical bar, no card or border. */
+  .volume-hover-zone {
+    position:absolute; z-index:12; top:50%; right:7px; width:88px; height:224px;
+    transform:translateY(-50%); display:flex; align-items:center; justify-content:center;
+    pointer-events:auto; background:transparent;
+  }
+  .volume-popup {
+    position:absolute; top:50%; left:50%; right:auto; width:52px; height:198px;
+    overflow:visible; opacity:0; visibility:hidden; pointer-events:none;
+    transform:translate(-50%,-50%); transform-origin:center;
+    transition:opacity .12s ease,visibility .12s ease;
+  }
+  .video-panel.volume-popup-visible .volume-popup {
+    opacity:1; visibility:visible; pointer-events:auto; transform:translate(-50%,-50%);
+  }
+  /* One zero-width axis anchors both the slider rail and the bubble. The text
+     inside the bubble is nudged right independently for visual alignment. */
+  .volume-axis { position:absolute; left:50%; top:69px; width:0; height:0; margin:0; padding:0; }
+  .volume-percent {
+    /* A translucent red capsule matching the seek feedback bubble; its width grows around the same center axis. */
+    position:absolute; left:0; right:auto; top:75px; bottom:auto; display:flex; align-items:center; justify-content:center;
+    width:32px; min-width:32px; height:32px; box-sizing:border-box; padding:0 10px; margin:0;
+    transform:translateX(-50%); transform-origin:center;
+    border:0 !important; outline:0 !important; border-radius:999px;
+    background:linear-gradient(135deg,rgba(255,90,114,.82) 0%,rgba(255,23,68,.79) 45%,rgba(218,0,43,.82) 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 3px rgba(120,0,20,.17);
+    color:rgba(255,255,255,.99); text-align:center; text-indent:0;
+    font:500 14px/1 Roboto,Arial,Helvetica,sans-serif; letter-spacing:-.12px;
+    font-variant-numeric:tabular-nums; text-shadow:0 1px 2px rgba(80,0,12,.32); white-space:nowrap; pointer-events:none;
+    opacity:0; transition:width .24s cubic-bezier(.22,.61,.36,1),opacity .12s ease;
+  }
+  .volume-percent.burst { animation:volumePercentBurst .28s cubic-bezier(.16,1,.3,1) both; }
+  @keyframes volumePercentBurst {
+    0% { transform:translateX(-50%) scale(.74); }
+    54% { transform:translateX(-50%) scale(1.09); }
+    78% { transform:translateX(-50%) scale(.97); }
+    100% { transform:translateX(-50%) scale(1); }
+  }
+  .video-panel.volume-popup-visible .volume-percent { opacity:1; }
+  .volume-step-hint { position:absolute; left:50%; display:grid; place-items:center; width:24px; height:24px; transform:translateX(-50%); color:rgba(255,255,255,.92); opacity:0; pointer-events:none; filter:drop-shadow(0 1px 2px #0008); }
+  .volume-step-hint svg { width:18px; height:18px; display:block; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; fill:none; }
+  .volume-step-hint.plus { top:-87px; color:#fff; }
+  .volume-step-hint.minus { top:110px; color:#fff; }
+  .volume-step-hint.is-active { opacity:1; }
+  .volume-step-hint.flash-once { animation:volumeStepFlash .24s cubic-bezier(.18,.72,.28,1) both; }
+  @keyframes volumeStepFlash {
+    0% { opacity:0; transform:translateX(-50%) scale(.82); }
+    62% { opacity:1; transform:translateX(-50%) scale(1.10); }
+    100% { opacity:1; transform:translateX(-50%) scale(1); }
+  }
+  #volumeBar {
+    --volume:100%; position:absolute; left:-64px; top:0; width:128px; height:6px;
+    margin:0; padding:0; appearance:none; -webkit-appearance:none;
+    transform:rotate(-90deg); transform-origin:center;
+    cursor:pointer; touch-action:none; border:0; outline:0; border-radius:99px;
+    background:linear-gradient(to right,#f4f4f4 0%,#f4f4f4 var(--volume),rgba(210,210,210,.48) var(--volume),rgba(210,210,210,.48) 100%);
+  }
+  #volumeBar::-webkit-slider-runnable-track { height:6px; border:0; border-radius:99px; background:transparent; }
+  #volumeBar::-moz-range-track { height:6px; border:0; border-radius:99px; background:transparent; }
+  #volumeBar::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:16px; height:16px; margin-top:-5px; border:0; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+  #volumeBar::-moz-range-thumb { width:16px; height:16px; border:0; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+  .time-display {
+    display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; min-width:42px;
+    margin:0; color:rgba(255,255,255,.94); font-family:"Netflix Sans","Helvetica Neue",Arial,sans-serif;
+    font-size:17px; line-height:1; font-weight:400; letter-spacing:.02em;
+    font-variant-numeric:tabular-nums; white-space:nowrap; text-shadow:0 1px 2px rgba(0,0,0,.32); user-select:none; -webkit-user-select:none; -moz-user-select:none; -ms-user-select:none; cursor:default;
+  }
+  /* Fixed timer slots keep the timeline's left and right edges stationary while seeking. */
+  .current-time,.duration-time { width:64px; min-width:64px; flex:0 0 64px; }
+  .duration-time { color:rgba(255,255,255,.92); }
+  /* Keep Fullscreen immediately beside Mute instead of floating at the midpoint. */
+  #fullscreenButton { width:38px; height:42px; flex:0 0 38px; margin:0 -7px 0 2px; transform:none; }
+  #fullscreenButton svg { width:28px; height:28px; stroke-width:2; transform:translateX(5px); }
+  .go-live-button { display:inline-flex; align-items:center; gap:7px; min-height:30px; padding:5px 11px; border:1px solid rgba(255,255,255,.16); border-radius:999px; background:rgba(14,18,24,.22); color:#f3f5f7; font-size:11px; font-weight:700; letter-spacing:.02em; }
+  .go-live-button:hover { background:rgba(28,36,46,.36); border-color:rgba(255,255,255,.22); }
+  .go-live-button[hidden] { display:none !important; }
+  /* At the live edge the badge is red-accented; Go live remains neutral grey. */
+  .go-live-dot { width:7px; height:7px; border-radius:50%; background:#929aa5; box-shadow:0 0 0 3px rgba(146,154,165,.13); }
+  .go-live-button { background:rgba(125,132,142,.10); border-color:rgba(180,188,198,.20); color:#c2c8d0; }
+  .go-live-button.is-live { background:rgba(255,70,85,.08); border-color:rgba(255,70,85,.72); color:#fff; }
+  .go-live-button.is-live:hover { background:rgba(255,70,85,.13); border-color:rgba(255,70,85,.92); }
+  .go-live-button.is-live .go-live-dot { background:#ff4655; box-shadow:0 0 0 3px rgba(255,70,85,.17); }
+  .go-live-button .live-label { color:#fff; }
+  .video-panel:fullscreen { width:100vw; height:100vh; }
+  .video-panel:fullscreen video { width:100%; height:100%; }
+
+  .sync-box {
+    display:none; position:static; width:100%; max-height:none; overflow:visible;
+    flex:0 0 auto; min-height:0; margin:0; padding:9px 10px 11px; border:0; border-top:1px solid #2b333e; border-radius:0;
+    background:#171c24; box-shadow:inset 0 1px 0 rgba(255,255,255,.015);
+  }
+  .sync-box.open { display:block; flex:0 0 auto; }
+  .sync-head { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:6px; }
+  .sync-head-actions { display:flex; align-items:center; gap:8px; }
+  .sync-value { color:#a9d6ff; font-variant-numeric:tabular-nums; font-weight:650; }
+  .sync-range-head { display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:0; margin:0; font-size:12px; line-height:1.15; }
+  .sync-note { color:var(--muted); font-size:10px; line-height:1.15; }
+  .offset-slider-wrap { position:relative; display:block; width:100%; height:36px; margin-top:-1px; }
+  .offset-slider-wrap::after { content:""; position:absolute; z-index:2; left:50%; bottom:-2px; width:3px; height:24px; border-radius:3px; background:rgba(224,235,247,.82); box-shadow:0 0 6px rgba(130,183,235,.42); transform:translateX(-50%); pointer-events:none; }
+  #offset { position:absolute; z-index:1; left:0; bottom:0; display:block; width:100%; height:20px; margin:0; accent-color:#4aa3ff; cursor:pointer; touch-action:pan-x; }
+  .sync-zero { position:absolute; z-index:3; top:-14px; left:50%; display:inline-flex; align-items:center; justify-content:center; width:23px; height:23px; padding:0; border:0 !important; border-radius:50%; color:#dcecff; background:linear-gradient(145deg,rgba(102,131,163,.42),rgba(35,47,63,.76)); box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 5px rgba(0,0,0,.24); font-size:10px; font-weight:750; line-height:1; transform:translateX(-50%); }
+  .sync-zero,.sync-zero:hover,.sync-zero:focus,.sync-zero:focus-visible,.sync-zero:active { transform:translateX(-50%) !important; transition:none !important; animation:none !important; outline:none; }
+  .sync-zero:hover,.sync-zero:focus-visible { border:0 !important; background:linear-gradient(145deg,rgba(128,162,199,.52),rgba(43,60,80,.86)); box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.3); }
+  .sync-close { width:26px; height:26px; padding:0; border:0; background:transparent; color:#c6ced8; font-size:19px; line-height:1; }
+
+  .chat-panel { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; height:100%; max-height:none; padding:0; overflow:hidden; border:0; border-left:1px solid var(--line); border-radius:0; background:var(--chat-bg); }
+  .chat-head { display:flex; flex:0 0 48px; height:48px; justify-content:space-between; align-items:center; gap:10px; margin:0; padding:0 14px; border-bottom:1px solid #252a31; background:#12151a; }
+  .chat-head h2 { font-size:15px; font-weight:650; margin:0; }
+  .chat-title-wrap { display:flex; flex-direction:column; justify-content:center; min-width:0; gap:0; }
+  #sessionInfo { display:block; min-width:0; max-width:100%; overflow:hidden; color:#8d98a6; font-size:10px; line-height:1.25; text-overflow:ellipsis; white-space:nowrap; }
+  .chat-actions { display:flex; flex:0 0 auto; flex-direction:row; align-items:center; gap:0; padding:9px 10px; border-top:1px solid #252a31; background:#11151a; }
+  /* Rounded glass-like action bubbles: depth comes from soft highlights and shadows, not a 1px frame. */
+  .chat-action-btn {
+    display:flex; flex:1 1 0; width:auto; min-width:0; min-height:42px; align-items:center; justify-content:center; gap:9px;
+    padding:8px 11px; border:0 !important; border-radius:999px;
+    color:#f1f5fa; background:linear-gradient(155deg,rgba(103,127,154,.34) 0%,rgba(53,66,82,.48) 48%,rgba(23,29,39,.72) 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.17),inset 0 -2px 4px rgba(0,0,0,.24),0 3px 9px rgba(0,0,0,.22);
+    font-size:12px; font-weight:650; text-align:center;
+    transition:background .16s ease,box-shadow .16s ease,color .16s ease;
+  }
+  .chat-action-btn:hover,.chat-action-btn:focus-visible,.chat-action-btn[aria-expanded="true"] {
+    background:linear-gradient(155deg,rgba(126,154,184,.43) 0%,rgba(63,80,100,.56) 48%,rgba(27,35,47,.78) 100%);
+    border:0 !important; outline:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -2px 4px rgba(0,0,0,.2),0 4px 12px rgba(0,0,0,.28);
+  }
+  .chat-action-btn svg { width:22px; height:22px; flex:0 0 22px; color:#e0efff; filter:drop-shadow(0 1px 2px rgba(0,0,0,.28)); }
+  .chat-action-divider { width:1px; height:23px; flex:0 0 1px; margin:0 7px; background:rgba(255,255,255,.17); }
+  .chat-action-btn span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chat-head-actions { display:flex; align-items:center; gap:8px; }
+  .icon-button { width:30px; height:30px; padding:0; border:0; border-radius:7px; background:transparent; color:#c3cad3; font-size:22px; line-height:1; }
+  .chat-font-control { display:flex; align-items:center; justify-content:center; gap:5px; height:30px; padding:0 5px; border-radius:7px; color:#c3cad3; background:rgba(255,255,255,.035); }
+  .chat-font-control .font-small { font-size:11px; line-height:1; }
+  .chat-font-control .font-large { font-size:16px; line-height:1; }
+  #chatFontSize { appearance:none; -webkit-appearance:none; width:86px; height:22px; margin:0; padding:0; cursor:pointer; background:transparent; }
+  #chatFontSize::-webkit-slider-runnable-track { height:4px; border-radius:99px; background:repeating-linear-gradient(to right,rgba(255,255,255,.76) 0 1px,transparent 1px calc(16.6667% - 1px)),#515a65; }
+  #chatFontSize::-moz-range-track { height:4px; border-radius:99px; background:repeating-linear-gradient(to right,rgba(255,255,255,.76) 0 1px,transparent 1px calc(16.6667% - 1px)),#515a65; }
+  #chatFontSize::-webkit-slider-thumb { -webkit-appearance:none; width:11px; height:11px; margin-top:-3.5px; border:1px solid rgba(0,0,0,.24); border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }
+  #chatFontSize::-moz-range-thumb { width:10px; height:10px; border:1px solid rgba(0,0,0,.24); border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }
+  #chatFontValue { min-width:19px; color:#f0f3f6; font-size:10px; font-variant-numeric:tabular-nums; text-align:right; }
+  .icon-button:hover { background:#242a33; }
+  .pill { border:1px solid #315d83; color:#a9d6ff; border-radius:999px; padding:3px 8px; white-space:nowrap; font-size:11px; }
+  #messageCount { display:none; }
+  .chat-tools { display:none; flex:0 0 auto; gap:7px; align-items:center; padding:8px 10px; background:#12151a; border-bottom:1px solid #252a31; }
+  .chat-tools.open { display:flex; }
+  input[type=search] { min-width:90px; flex:1; padding:7px 9px; font-size:12px; }
+  .chat-tools select,.chat-tools button { padding:7px 9px; font-size:12px; }
+  .chat-list-wrap { position:relative; display:flex; flex:1 1 auto; min-height:0; overflow:hidden; background:var(--chat-bg); }
+  .chat-list { flex:1 1 auto; width:100%; height:100%; min-height:0; overflow:auto; overscroll-behavior:contain; background:var(--chat-bg); border:0; border-radius:0; padding:8px 12px; scroll-behavior:auto; }
+  .chat-jump-latest {
+    position:absolute; z-index:6; left:50%; bottom:12px; display:none; align-items:center; justify-content:center;
+    min-height:32px; padding:7px 13px; border:0 !important; border-radius:999px;
+    color:#202630; background:rgba(255,255,255,.58); box-shadow:0 2px 10px rgba(0,0,0,.20);
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    font-size:12px; font-weight:700; line-height:1; letter-spacing:.05px; white-space:nowrap;
+    transform:translateX(-50%); transform-origin:center; box-sizing:border-box; cursor:pointer; outline:none; transition:none !important; animation:none !important;
+  }
+  .chat-jump-latest.visible { display:inline-flex; }
+  .chat-jump-latest:hover,.chat-jump-latest:focus,.chat-jump-latest:focus-visible,.chat-jump-latest:active {
+    border:0 !important; color:#202630; background:rgba(255,255,255,.58); box-shadow:0 2px 10px rgba(0,0,0,.20);
+    transform:translateX(-50%) !important; translate:0 0 !important; outline:none; transition:none !important; animation:none !important;
+  }
+  .chat-message { display:flex; align-items:flex-start; gap:0; padding:5px 2px; border:0; overflow-wrap:anywhere; font-size:var(--chat-font-size,15px); line-height:1.48; cursor:default; border-radius:4px; }
+  .chat-message:hover { background:rgba(255,255,255,.045); }
+  .chat-message:last-child { border-bottom:0; }
+  .chat-time { display:none; }
+  .chat-body { min-width:0; }
+  .author { font-weight:700; margin-right:5px; }
+  .badges { display:inline-flex; gap:2px; vertical-align:middle; margin-right:4px; }
+  .badges img { width:16px; height:16px; object-fit:contain; vertical-align:middle; }
+  .message-text { white-space:pre-wrap; }
+  .emote { width:auto; max-width:104px; max-height:32px; object-fit:contain; vertical-align:middle; margin:0 1px; }
+  .event-tag { display:inline-block; color:#a9d6ff; border:1px solid #315d83; border-radius:4px; font-size:10px; padding:0 4px; margin-right:5px; }
+  .empty-chat { color:var(--muted); text-align:center; padding:32px 12px; }
+  .chat-footer { display:none; }
+
+  @media (max-width: 900px) {
+    .load-grid { grid-template-columns:1fr; }
+    .file-card { min-height:0; }
+    .file-card p { min-height:0; }
+    .loader { align-items:flex-start; }
+    .loader-head { align-items:flex-start; flex-wrap:wrap; }
+    .file-count-pill { margin-left:80px; }
+    .workspace-grid { grid-template-columns:minmax(0,1fr) 6px minmax(180px,var(--chat-width,32%)); }
+    .splitter { width:6px; }
+    .splitter::before { left:2px; }
+  }
+  @media (max-height: 620px) {
+    .sync-box.open { padding:6px 9px 8px; }
+    .sync-head { margin-bottom:3px; }
+    .sync-range-head { margin-bottom:0; }
+  }
+  @media (max-width: 560px) {
+    .load-shell { padding:20px; }
+    .loader-brand-icon { width:48px; height:48px; flex-basis:48px; }
+    .loader-brand-icon svg { width:25px; height:25px; }
+    .loader-head { gap:12px; }
+    .file-count-pill { margin-left:60px; }
+    .file-picker-row { align-items:flex-start; flex-direction:column; }
+    .load-main-actions { width:100%; flex-wrap:wrap; }
+    .load-open { flex:1 1 100%; }
+    .load-back { flex:1 1 100%; justify-content:center; }
+    .control-row { gap:6px; }
+    .control-left,.control-right { gap:5px; }
+    .control-left { gap:11px; }
+    .seek-row { min-width:44px; height:36px; margin:0 4px; }
+    .player-btn { width:34px; height:36px; flex-basis:34px; }
+    #playButton { width:46px; height:42px; flex-basis:46px; }
+    #playButton svg { width:36px; height:36px; }
+    .volume-control { width:38px; height:38px; flex-basis:38px; }
+    .volume-control .player-btn,#muteButton { width:38px; height:38px; min-height:38px; flex-basis:38px; }
+    .timeline-preview { bottom:calc(100% + 43px); }
+    .timeline-preview-time { bottom:calc(100% + 9px); padding:8px 10px; font-size:11px; }
+    .time-display { min-width:38px; font-size:14px; }
+    .current-time,.duration-time { width:54px; min-width:54px; flex-basis:54px; }
+    #fullscreenButton { width:34px; height:38px; flex-basis:34px; margin:0 -3px 0 1px; }
+    .volume-hover-zone { right:2px; width:82px; height:220px; }
+    .volume-axis { top:66px; }
+    #volumeBar { width:104px; left:-52px; top:0; }
+    .volume-percent { top:67px; font-size:12px; }
+    .chat-head { padding:0 8px; }
+    .chat-list { padding:6px 7px; }
+    .chat-message { font-size:var(--chat-font-size,14px); line-height:1.45; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>Stream VOD Player</h1>
+      <div class="subtitle">Local recording and chat playback with timeline synchronization.</div>
+    </div>
+    <div class="pill">Standalone · no installation required</div>
+  </header>
+
+  <section class="loader" id="loader">
+    <div class="load-shell">
+      <div class="loader-head">
+        <div class="loader-brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4V8Z" fill="currentColor" stroke="none"/><path d="M7 2v2M17 2v2"/></svg>
+        </div>
+        <div class="loader-title-wrap">
+          <div class="eyebrow">Local stream archive</div>
+          <h1>Open recording</h1>
+          <p>Select the three files from one recording. You can change them at any time without closing this tab.</p>
+        </div>
+        <div class="file-count-pill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>
+          3 files for one recording
+        </div>
+      </div>
+
+      <div class="load-grid">
+        <div class="file-card">
+          <div class="file-card-top">
+            <div class="file-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4V8Z" fill="currentColor" stroke="none"/></svg></div>
+            <span class="file-step">01 / VIDEO</span>
+          </div>
+          <strong>Stream video</strong>
+          <p>MP4 remuxed from <code>video.ts</code> without re-encoding. This is the archive’s main video track.</p>
+          <input class="file-input" id="videoFile" type="file" accept=".mp4,video/mp4">
+          <div class="file-picker-row">
+            <button class="file-pick" type="button" data-file-target="videoFile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>Choose video</button>
+            <span class="file-name" id="videoFileName">No file selected</span>
+          </div>
+        </div>
+
+        <div class="file-card">
+          <div class="file-card-top">
+            <div class="file-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/><path d="M8 12h8M8 8h5"/></svg></div>
+            <span class="file-step">02 / CHAT</span>
+          </div>
+          <strong>Stream chat</strong>
+          <p>File <code>chat.jsonl</code>: messages, authors, colors, badges, emotes and timestamps.</p>
+          <input class="file-input" id="chatFile" type="file" accept=".jsonl,.ndjson,.txt,application/json">
+          <div class="file-picker-row">
+            <button class="file-pick" type="button" data-file-target="chatFile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg>Choose chat</button>
+            <span class="file-name" id="chatFileName">No file selected</span>
+          </div>
+        </div>
+
+        <div class="file-card">
+          <div class="file-card-top">
+            <div class="file-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></div>
+            <span class="file-step">03 / METADATA</span>
+          </div>
+          <strong>Recording metadata</strong>
+          <p>File <code>metadata.json</code> with the recording start time and original synchronization settings.</p>
+          <input class="file-input" id="metadataFile" type="file" accept=".json,application/json">
+          <div class="file-picker-row">
+            <button class="file-pick" type="button" data-file-target="metadataFile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Choose metadata</button>
+            <span class="file-name" id="metadataFileName">No file selected</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="load-actions">
+        <div class="load-main-actions">
+          <button id="loadBtn" class="primary load-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M13 5l7 7-7 7"/></svg>Open archive</button>
+          <button id="backToWorkspace" class="load-back" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>Return to current recording</button>
+        </div>
+        <span id="loadStatus" class="status">Select the video, chat and metadata from the same stream.</span>
+      </div>
+    </div>
+  </section>
+
+  <main id="workspace">
+    <div class="workspace-grid">
+      <section class="panel video-panel paused" id="videoPanel">
+        <video id="video" playsinline preload="auto"></video>
+        <canvas id="seekFrameOverlay" class="seek-frame-overlay" width="960" height="540" aria-hidden="true" hidden></canvas>
+        <div class="playback-feedback" id="playbackFeedback" aria-hidden="true">
+          <div class="playback-feedback-icon" id="playbackFeedbackIcon"></div>
+        </div>
+        <div class="video-meta">
+          <span id="videoInfo">Video not loaded</span>
+          <span id="timeInfo">00:00:00 / 00:00:00</span>
+        </div>
+        <div class="quick-controls">
+          <button id="back10">−10 sec</button><button id="forward10">+10 sec</button>
+          <button id="back60">−1 min</button><button id="forward60">+1 min</button>
+        </div>
+        <div class="hint" id="syncInfo"></div>
+        <div class="video-controls" id="videoControls" aria-label="Video controls">
+          <div class="control-row">
+            <div class="control-left">
+              <button class="player-btn" id="playButton" type="button" aria-label="Play" title="Play / pause">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              </button>
+              <span class="time-display current-time" id="currentTime">0:00</span>
+            </div>
+            <div class="seek-row" id="seekRow">
+              <div class="timeline-preview" id="timelinePreview" hidden aria-hidden="true">
+                <canvas id="previewCanvas" width="352" height="198"></canvas>
+              </div>
+              <div class="timeline-preview-time" id="previewTime" hidden>0:00</div>
+              <div class="seek-track" id="seekTrack" aria-hidden="true">
+                <div class="seek-played" id="seekPlayed"></div>
+              </div>
+              <div class="seek-capsule" id="seekFeedback" aria-hidden="true"><span class="seek-capsule-shape" id="seekFeedbackShape"><span class="seek-capsule-value" id="seekFeedbackValue"></span></span></div>
+              <input id="seekBar" type="range" min="0" max="1000" step="1" value="0" aria-label="Video position" disabled>
+            </div>
+            <div class="control-right">
+              <span class="time-display duration-time" id="durationTime">0:00</span>
+              <button class="player-btn" id="fullscreenButton" type="button" aria-label="Fullscreen" title="Fullscreen">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5H4.8A1.3 1.3 0 0 0 3.5 4.8V8"/><path d="M16 3.5h3.2a1.3 1.3 0 0 1 1.3 1.3V8"/><path d="M20.5 16v3.2a1.3 1.3 0 0 1-1.3 1.3H16"/><path d="M8 20.5H4.8a1.3 1.3 0 0 1-1.3-1.3V16"/></svg>
+              </button>
+              <div class="volume-control">
+                <button class="player-btn" id="muteButton" type="button" aria-label="Mute" title="Sound">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M18.5 6.5a9 9 0 0 1 0 11"/></svg>
+                </button>
+              </div>
+              <button id="goLiveButton" class="go-live-button" type="button" title="Jump to the latest recorded seconds" hidden><span class="go-live-dot"></span>Go live</button>
+            </div>
+          </div>
+        </div>
+        <div class="volume-hover-zone" id="volumeHoverZone" aria-label="Volume adjustment area">
+        <div class="volume-popup" id="volumePopup" aria-label="Volume control">
+          <div class="volume-axis" id="volumeAxis">
+            <input id="volumeBar" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+            <span class="volume-step-hint plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
+            <span class="volume-step-hint minus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></span>
+            <span class="volume-percent" id="volumePercent">100</span>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <div id="splitter" class="splitter" role="separator" aria-label="Resize chat panel"
+           aria-orientation="vertical" aria-valuemin="13" aria-valuemax="40" aria-valuenow="15"
+           tabindex="0" title="Drag to resize the chat panel; double-click to reset to 15%"></div>
+
+      <section class="panel chat-panel">
+        <div class="chat-head">
+          <div class="chat-title-wrap"><h2>Chat</h2><span id="sessionInfo" title="Current archive">Current Kick recording</span></div>
+          <div class="chat-head-actions">
+            <label class="chat-font-control" title="Chat font size">
+              <span class="font-small" aria-hidden="true">A</span>
+              <input id="chatFontSize" type="range" min="14" max="20" step="1" value="15" aria-label="Chat font size" aria-valuetext="15 pixels" list="chatFontTicks">
+              <datalist id="chatFontTicks"><option value="14"></option><option value="15"></option><option value="16"></option><option value="17"></option><option value="18"></option><option value="19"></option><option value="20"></option></datalist>
+              <span class="font-large" aria-hidden="true">A</span>
+              <output id="chatFontValue" for="chatFontSize">15</output>
+            </label>
+            <button id="searchToggle" class="icon-button" type="button" title="Search chat" aria-label="Search chat">⌕</button>
+            <span class="pill" id="messageCount">0 messages</span>
+          </div>
+        </div>
+        <div class="chat-tools" id="chatTools">
+          <input id="search" type="search" placeholder="Search current chat…">
+          <select id="visibleCount" aria-label="Message count"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select>
+          <button id="jumpBottom">Latest</button>
+        </div>
+        <div class="chat-list-wrap">
+          <div id="chatList" class="chat-list"><div class="empty-chat">Open an archive first.</div></div>
+          <button id="chatJumpLatest" class="chat-jump-latest" type="button" aria-label="Scroll to the latest messages">last messages</button>
+        </div>
+        <div class="chat-footer"><span id="chatPosition">Waiting for video</span><span id="chatStatus">Synchronization is not configured</span></div>
+        <div class="chat-actions" aria-label="Recording actions">
+          <button id="syncToggle" class="chat-action-btn" type="button" aria-expanded="false" title="Open chat sync settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4"/><path d="M5 3v4h4"/><path d="M4 13a8 8 0 0 0 14.9 4"/><path d="M19 21v-4h-4"/></svg><span>Sync</span>
+          </button>
+          <span class="chat-action-divider" aria-hidden="true"></span>
+          <button id="openAnotherArchive" class="chat-action-btn" type="button" title="Choose video, chat and metadata for another recording">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h8.2L19 10v9.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19V6a1.5 1.5 0 0 1 1-1.5Z"/><path d="M13 4.5V10h6"/><path d="m9 13 4 2.5-4 2.5z"/></svg><span>Choose stream</span>
+          </button>
+        </div>
+        <div class="sync-box" id="syncBox" aria-label="Manual synchronization adjustment">
+          <div class="sync-head"><strong>Chat offset</strong><div class="sync-head-actions"><span id="offsetValue" class="sync-value">0.00 sec</span><button id="syncClose" class="sync-close" type="button" title="Close" aria-label="Close">×</button></div></div>
+          <div class="sync-range-head"><strong>Manual adjustment</strong><span class="sync-note" style="margin:0">Positive values move chat forward</span></div>
+          <div class="offset-slider-wrap"><button id="offsetReset" class="sync-zero" type="button" title="Reset chat offset to zero" aria-label="Reset chat offset to zero">0</button><input id="offset" type="range" min="-120" max="120" step="0.05" value="0" aria-label="Manual chat synchronization adjustment"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const videoElement = $('video');
+  const video = window.__SAM_NATIVE_MODE && window.SAMNativeMediaFacade
+    ? window.SAMNativeMediaFacade.create(videoElement)
+    : videoElement;
+  const videoPanel = $('videoPanel');
+  const playbackFeedback = $('playbackFeedback');
+  const playbackFeedbackIcon = $('playbackFeedbackIcon');
+  const seekBar = $('seekBar');
+  const seekRow = $('seekRow');
+  const videoControls = $('videoControls');
+  const seekTrack = $('seekTrack');
+  const seekPlayed = $('seekPlayed');
+  const seekFeedback = $('seekFeedback');
+  const seekFeedbackShape = $('seekFeedbackShape');
+  const seekFeedbackValue = $('seekFeedbackValue');
+  // Use pointer state rather than :focus-within for hover sizing. The range
+  // input retains keyboard focus after clicks, but the rail/thumb must shrink
+  // as soon as the mouse leaves the seek area.
+  seekRow.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
+      seekRow.classList.add('pointer-hover');
+    }
+  });
+  seekRow.addEventListener('pointerleave', event => {
+    if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
+      seekRow.classList.remove('pointer-hover');
+    }
+  });
+  seekRow.addEventListener('pointercancel', () => seekRow.classList.remove('pointer-hover'));
+  window.addEventListener('blur', () => seekRow.classList.remove('pointer-hover'));
+  const timelinePreview = $('timelinePreview');
+  const previewCanvas = $('previewCanvas');
+  const previewCtx = previewCanvas.getContext('2d', { alpha: false });
+  const seekFrameOverlay = $('seekFrameOverlay');
+  const seekFrameOverlayCtx = seekFrameOverlay.getContext('2d', { alpha: false });
+  const previewTime = $('previewTime');
+  const volumeBar = $('volumeBar');
+  const volumePopup = $('volumePopup');
+  const volumePercent = $('volumePercent');
+  const durationTime = $('durationTime');
+  const muteButton = $('muteButton');
+  let rememberedVolume = 1;
+  const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+  const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+  const VOLUME_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a5 5 0 0 1 0 6M18.5 6.5a9 9 0 0 1 0 11"/></svg>';
+  const MUTED_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6l-5 4H4zM17 9l5 6m0-6-5 6"/></svg>';
+  const CONTROL_IDLE_MS = 2300;
+  let controlsIdleTimer = null;
+  let playbackFeedbackTimer = null;
+  function showPlaybackFeedback(playing) {
+    if (!playbackFeedback || !playbackFeedbackIcon) return;
+    window.clearTimeout(playbackFeedbackTimer);
+    playbackFeedbackIcon.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
+    playbackFeedback.classList.remove('show');
+    // Force a style refresh so repeated clicks restart the short animation.
+    void playbackFeedbackIcon.offsetWidth;
+    playbackFeedback.classList.add('show');
+    playbackFeedbackTimer = window.setTimeout(() => playbackFeedback.classList.remove('show'), 990);
+  }
+  let volumeWheelBurstTimer = null;
+  let volumeWheelBurstActive = false;
+  const VOLUME_WHEEL_GESTURE_GAP_MS = 320;
+  function triggerVolumePercentBurst() {
+    volumePercent.classList.remove('burst');
+    void volumePercent.offsetWidth;
+    volumePercent.classList.add('burst');
+  }
+  volumePercent.addEventListener('animationend', event => {
+    if (event.animationName === 'volumePercentBurst') volumePercent.classList.remove('burst');
+  });
+  videoPanel.addEventListener('wheel', (event) => {
+    if (!videoPanel.contains(event.target) || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    showVolumePopup();
+    const step = event.deltaY < 0 ? 0.01 : -0.01;
+    const previous = video.muted ? 0 : video.volume;
+    const next = Math.max(0, Math.min(1, previous + step));
+    video.volume = next;
+    video.muted = next <= 0.001;
+    if (next > 0.001) rememberedVolume = next;
+    if (next !== previous) {
+      if (!volumeWheelBurstActive) triggerVolumePercentBurst();
+      volumeWheelBurstActive = true;
+      window.clearTimeout(volumeWheelBurstTimer);
+      volumeWheelBurstTimer = window.setTimeout(() => { volumeWheelBurstActive = false; }, VOLUME_WHEEL_GESTURE_GAP_MS);
+      holdVolumeStepHint(step > 0 ? 'plus' : 'minus');
+    }
+    updateVolumeControls();
+    scheduleHideVolumePopup(VOLUME_FEEDBACK_HOLD_MS);
+  }, {passive:false});
+  function togglePlayback() {
+    if (video.paused || video.ended) {
+      video.play().then(() => showPlaybackFeedback(true)).catch(error => console.warn('Playback failed:', error));
+    } else {
+      video.pause();
+      showPlaybackFeedback(false);
+    }
+  }
+  function hideVideoControls() {
+    // Do not fade the volume rail while the pointer is still held on its thumb.
+    if (volumePointerAdjusting) {
+      window.clearTimeout(controlsIdleTimer);
+      return;
+    }
+    window.clearTimeout(controlsIdleTimer);
+    window.clearTimeout(volumePopupTimer);
+    videoPanel.classList.remove('volume-popup-visible');
+    videoPanel.classList.add('controls-hidden', 'cursor-hidden');
+    videoPanel.classList.remove('controls-visible');
+  }
+  function revealVideoControls() {
+    window.clearTimeout(controlsIdleTimer);
+    videoPanel.classList.remove('controls-hidden', 'cursor-hidden');
+    videoPanel.classList.add('controls-visible');
+    controlsIdleTimer = window.setTimeout(hideVideoControls, CONTROL_IDLE_MS);
+  }
+  function restoreControlsAfterPointer(event) {
+    if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
+      seekRow.classList.remove('keyboard-seeking');
+      videoControls.classList.remove('keyboard-seeking');
+    }
+  }
+  videoPanel.addEventListener('pointerenter', event => { revealVideoControls(); restoreControlsAfterPointer(event); });
+  videoPanel.addEventListener('pointermove', revealVideoControls);
+  videoPanel.addEventListener('pointermove', restoreControlsAfterPointer);
+  videoPanel.addEventListener('pointerdown', event => { revealVideoControls(); restoreControlsAfterPointer(event); });
+  videoPanel.addEventListener('pointerleave', hideVideoControls);
+  videoPanel.addEventListener('focusin', revealVideoControls);
+  videoPanel.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('.video-controls, .quick-controls, .volume-popup')) return;
+    if (event.target === video || event.target === videoPanel || event.target.closest('.playback-feedback')) {
+      togglePlayback();
+    }
+  });
+  function updatePlaybackButton() {
+    const playing = !video.paused && !video.ended;
+    $('playButton').innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
+    $('playButton').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    videoPanel.classList.toggle('paused', !playing);
+    revealVideoControls();
+  }
+  let volumePopupTimer = null;
+  const VOLUME_FEEDBACK_HOLD_MS = 1400;
+  const volumeHoverZone = $('volumeHoverZone');
+  let volumePopupAlignmentFrame = 0;
+  function alignVolumePopupToMuteButton() {
+    volumePopupAlignmentFrame = 0;
+    const panelRect = videoPanel.getBoundingClientRect();
+    const muteRect = muteButton.getBoundingClientRect();
+    const zoneWidth = volumeHoverZone.getBoundingClientRect().width || 88;
+    if (panelRect.width <= 0 || muteRect.width <= 0) return;
+    const muteCenter = muteRect.left + muteRect.width / 2 - panelRect.left;
+    const left = Math.max(0, Math.min(panelRect.width - zoneWidth, muteCenter - zoneWidth / 2));
+    volumeHoverZone.style.left = `${left}px`;
+    volumeHoverZone.style.right = 'auto';
+  }
+  function scheduleVolumePopupAlignment() {
+    if (volumePopupAlignmentFrame) return;
+    volumePopupAlignmentFrame = requestAnimationFrame(alignVolumePopupToMuteButton);
+  }
+  function showVolumePopup() {
+    window.clearTimeout(volumePopupTimer);
+    videoPanel.classList.add('volume-popup-visible');
+  }
+  function clearVolumeHintTimers(icon) {
+    if (!icon) return;
+    window.clearTimeout(icon._flashTimer);
+    icon.classList.remove('is-active', 'flash-once');
+  }
+  function holdVolumeStepHint(direction) {
+    const icon = volumePopup.querySelector(`.volume-step-hint.${direction}`);
+    const other = volumePopup.querySelector(`.volume-step-hint.${direction === 'plus' ? 'minus' : 'plus'}`);
+    if (!icon) return;
+    clearVolumeHintTimers(other);
+    window.clearTimeout(icon._flashTimer);
+    if (!icon.classList.contains('is-active')) {
+      icon.classList.remove('flash-once');
+      void icon.offsetWidth;
+      icon.classList.add('is-active', 'flash-once');
+    }
+    // Repeated changes in the same direction extend visibility without
+    // restarting the entrance animation on every wheel tick / key repeat.
+    icon._flashTimer = window.setTimeout(() => clearVolumeHintTimers(icon), 900);
+  }
+  function hideVolumePopupImmediately() {
+    if (volumePointerAdjusting) return;
+    window.clearTimeout(volumePopupTimer);
+    if (document.activeElement === volumeBar) volumeBar.blur();
+    videoPanel.classList.remove('volume-popup-visible');
+  }
+  function scheduleHideVolumePopup(delay = 180) {
+    window.clearTimeout(volumePopupTimer);
+    volumePopupTimer = window.setTimeout(() => {
+      if (!volumePointerAdjusting && !volumeHoverZone.matches(':hover')) hideVolumePopupImmediately();
+    }, delay);
+  }
+  volumeHoverZone.addEventListener('pointerenter', showVolumePopup);
+  window.addEventListener('resize', scheduleVolumePopupAlignment, {passive:true});
+  document.addEventListener('fullscreenchange', scheduleVolumePopupAlignment);
+  if (typeof ResizeObserver !== 'undefined') {
+    const volumePopupAlignmentObserver = new ResizeObserver(scheduleVolumePopupAlignment);
+    volumePopupAlignmentObserver.observe(videoPanel);
+    volumePopupAlignmentObserver.observe(muteButton);
+    volumePopupAlignmentObserver.observe($('goLiveButton'));
+    const controlRight = muteButton.closest('.control-right');
+    if (controlRight) volumePopupAlignmentObserver.observe(controlRight);
+  }
+  scheduleVolumePopupAlignment();
+  volumeHoverZone.addEventListener('pointerleave', () => {
+    if (!volumePointerAdjusting) hideVolumePopupImmediately();
+  });
+  volumePopup.addEventListener('focusin', showVolumePopup);
+  volumePopup.addEventListener('focusout', () => {
+    window.setTimeout(() => {
+      if (!volumeHoverZone.matches(':hover') && document.activeElement !== volumeBar) hideVolumePopupImmediately();
+    }, 0);
+  });
+
+  function updateVolumeControls() {
+    const current = video.muted ? 0 : video.volume;
+    volumeBar.value = String(current);
+    saveArchiveVolume();
+    volumeBar.style.setProperty('--volume', `${current * 100}%`);
+    volumePercent.textContent = `${Math.round(current * 100)}`;
+    // Measure the label with natural width, then animate to that width. One digit stays
+    // a 30px circle; two and three digits extend the capsule horizontally only.
+    volumePercent.style.width = 'max-content';
+    const volumeChipWidth = Math.ceil(volumePercent.getBoundingClientRect().width);
+    volumePercent.style.width = `${Math.max(32, volumeChipWidth)}px`;
+    $('muteButton').innerHTML = current <= 0.001 ? MUTED_ICON : VOLUME_ICON;
+    $('muteButton').setAttribute('aria-label', current <= 0.001 ? 'Unmute' : 'Mute');
+    $('muteButton').title = current <= 0.001 ? 'Unmute' : 'Mute';
+  }
+  function mediaTimelineBounds() {
+    let start = 0;
+    let end = Number.isFinite(video.duration) ? Math.max(0, video.duration) : 0;
+    try {
+      if (video.seekable && video.seekable.length) {
+        start = video.seekable.start(0);
+        end = video.seekable.end(video.seekable.length - 1);
+      }
+    } catch {}
+    if (!(end > start) && Number.isFinite(video.duration)) { start = 0; end = Math.max(0, video.duration); }
+    return {start, end, duration: Math.max(0, end - start)};
+  }
+  function liveEdgeTime() {
+    if (!liveMode) return null;
+    const sync = Number(liveHls?.liveSyncPosition);
+    if (Number.isFinite(sync) && sync > 0) return sync;
+    const bounds = mediaTimelineBounds();
+    return bounds.end > 0 ? Math.max(bounds.start, bounds.end - 1.5) : null;
+  }
+  function updateLiveButton() {
+    const button = $('goLiveButton');
+    if (!button) return;
+    const wasHidden = button.hidden;
+    if (!liveMode) {
+      button.hidden = true;
+      if (!wasHidden) scheduleVolumePopupAlignment();
+      return;
+    }
+    const edge = liveEdgeTime();
+    const behind = edge === null ? 0 : Math.max(0, edge - (Number(video.currentTime) || 0));
+    button.hidden = edge === null;
+    if (wasHidden !== button.hidden) scheduleVolumePopupAlignment();
+    button.innerHTML = behind < 7
+      ? '<span class="go-live-dot"></span><span class="live-label">LIVE</span>'
+      : '<span class="go-live-dot"></span> Go live';
+    button.classList.toggle('is-live', behind < 7);
+    button.title = edge === null ? 'Recording is still preparing' : (behind < 7 ? 'You are at the live edge' : `Return to live (behind by ${formatClock(behind)})`);
+  }
+  function jumpToLiveEdge() {
+    const edge = liveEdgeTime();
+    if (edge === null) return;
+    const target = Math.max(mediaTimelineBounds().start, edge);
+    pendingSeekTarget = target;
+    try { video.currentTime = target; } catch { pendingSeekTarget = null; }
+    if (video.paused) video.play().catch(() => {});
+    updateSeekControls();
+  }
+  let pendingSeekTarget = null;
+  let scrubActive = false;
+  let scrubTarget = null;
+  let scrubBounds = null;
+  let scrubWasPlaying = false;
+  let scrubPointerId = null;
+  let scrubPointerFrame = 0;
+  let queuedScrubPointerX = null;
+  let scrubRect = null;
+  let seekPreviewFrameSequence = 0;
+  let pendingSeekPreviewFrame = null;
+  let seekPreviewFramePumpRunning = false;
+  let lastSeekPreviewFrameAt = 0;
+  const SEEK_PREVIEW_FRAME_INTERVAL_MS = 110;
+
+  function resizeSeekFrameOverlay() {
+    // Keep the backing canvas at the source resolution. CSS scales it to the
+    // player viewport; the frame itself is never reduced to storyboard size.
+    const width = Math.max(1, Number(video.videoWidth) || 1920);
+    const height = Math.max(1, Number(video.videoHeight) || Math.round(width * 9 / 16));
+    if (seekFrameOverlay.width !== width || seekFrameOverlay.height !== height) {
+      seekFrameOverlay.width = width;
+      seekFrameOverlay.height = height;
+      seekFrameOverlayCtx.imageSmoothingEnabled = true;
+      seekFrameOverlayCtx.imageSmoothingQuality = 'high';
+    }
+  }
+  function drawSeekFrameOverlay(bitmap, sx = 0, sy = 0, sw = bitmap?.width || 0, sh = bitmap?.height || 0, padded16by9 = true) {
+    if (!bitmap || !scrubActive || !(sw > 0 && sh > 0)) return false;
+    resizeSeekFrameOverlay();
+    const targetAspect = seekFrameOverlay.width / seekFrameOverlay.height;
+    if (padded16by9) {
+      const sourceAspect = sw / sh;
+      if (targetAspect < sourceAspect) {
+        const cropWidth = sh * targetAspect;
+        sx += (sw - cropWidth) / 2;
+        sw = cropWidth;
+      } else if (targetAspect > sourceAspect) {
+        const cropHeight = sw / targetAspect;
+        sy += (sh - cropHeight) / 2;
+        sh = cropHeight;
+      }
+    }
+    seekFrameOverlayCtx.clearRect(0, 0, seekFrameOverlay.width, seekFrameOverlay.height);
+    seekFrameOverlayCtx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, seekFrameOverlay.width, seekFrameOverlay.height);
+    seekFrameOverlay.hidden = false;
+    return true;
+  }
+  function hideSeekFrameOverlay() {
+    seekPreviewFrameSequence++;
+    pendingSeekPreviewFrame = null;
+    seekFrameOverlay.hidden = true;
+    seekFrameOverlayCtx.clearRect(0, 0, seekFrameOverlay.width, seekFrameOverlay.height);
+  }
+  function waitForPreciseScrubSeek(target) {
+    if (!Number.isFinite(target)) return Promise.resolve(true);
+    // Native fast seeks optimistically update the facade's currentTime while
+    // the displayed frame may still be on a keyframe. Always request one
+    // final exact seek when the pointer is released.
+    const nativeExactRequired = !!(window.__SAM_NATIVE_MODE && typeof video.fastSeek === 'function');
+    const alreadyAtTarget = !nativeExactRequired &&
+      Math.abs((Number(video.currentTime) || 0) - target) <= 0.04;
+    if (alreadyAtTarget && !video.seeking) return Promise.resolve(true);
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = result => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        video.removeEventListener('seeked', onSeeked);
+        resolve(result);
+      };
+      const onSeeked = () => {
+        if (!video.seeking && Math.abs((Number(video.currentTime) || 0) - target) <= 0.25) finish(true);
+      };
+      const timeout = window.setTimeout(() => finish(false), 6000);
+      video.addEventListener('seeked', onSeeked);
+      // Native mode has already sent fast position seeks during dragging.
+      // This final precise seek corrects the landing frame after pointer release.
+      // Browser fallback performs its single seek here instead.
+      if (nativeExactRequired || !alreadyAtTarget) {
+        try { video.currentTime = target; }
+        catch { finish(false); return; }
+      }
+      if (!video.seeking && Math.abs((Number(video.currentTime) || 0) - target) <= 0.04) finish(true);
+    });
+  }
+  function isSeekPreviewFrameRequestCurrent(request) {
+    return !!request && request.sequence === seekPreviewFrameSequence &&
+      request.mode === 'scrub' && scrubActive;
+  }
+  function queueAccurateSeekPreviewFrame(targetTime, mode, thumbnail = null) {
+    if (!Number.isFinite(targetTime)) return;
+    const request = {targetTime, mode, thumbnail, sequence: ++seekPreviewFrameSequence};
+    pendingSeekPreviewFrame = request;
+    // Redirect an active seek toward the newest pointer position instead of
+    // allowing obsolete frame requests to accumulate.
+    if (thumbnailVideo?.seeking) retargetActiveThumbnailSeek(targetTime);
+    if (!seekPreviewFramePumpRunning) void processAccurateSeekPreviewFrames();
+  }
+  async function processAccurateSeekPreviewFrames() {
+    if (seekPreviewFramePumpRunning) return;
+    seekPreviewFramePumpRunning = true;
+    try {
+      while (pendingSeekPreviewFrame) {
+        const request = pendingSeekPreviewFrame;
+        pendingSeekPreviewFrame = null;
+        const waitMs = Math.max(0, SEEK_PREVIEW_FRAME_INTERVAL_MS -
+          (performance.now() - lastSeekPreviewFrameAt));
+        if (waitMs > 0) await new Promise(resolve => window.setTimeout(resolve, waitMs));
+        if (!isSeekPreviewFrameRequestCurrent(request)) continue;
+
+        const pv = await ensureThumbnailVideo();
+        if (!isSeekPreviewFrameRequestCurrent(request)) continue;
+        if (pv.seeking && !await waitForThumbnailSeekIdle(pv, 7000)) continue;
+        if (!isSeekPreviewFrameRequestCurrent(request) || pv.seeking) continue;
+
+        const ready = await seekThumbnailVideo(pv, request.targetTime);
+        lastSeekPreviewFrameAt = performance.now();
+        if (!ready || !isSeekPreviewFrameRequestCurrent(request) || pv.seeking ||
+            pv.readyState < 2 || !(pv.videoWidth > 0 && pv.videoHeight > 0)) continue;
+
+        if (request.mode === 'scrub') {
+          drawSeekFrameOverlay(pv, 0, 0, pv.videoWidth, pv.videoHeight, false);
+          const thumbnail = request.thumbnail;
+          if (thumbnail && thumbnailRequestIsCurrent(thumbnail) &&
+              isSeekPreviewFrameRequestCurrent(request)) {
+            // The hover card stays lightweight; the main player uses the
+            // decoder's full-resolution frame drawn above.
+            previewCtx.drawImage(pv, 0, 0, previewCanvas.width, previewCanvas.height);
+            timelinePreview.classList.remove('waiting-frame');
+            lastThumbnailPaintSequence = thumbnail.sequence;
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('Accurate seek-frame preview unavailable:', error);
+    } finally {
+      seekPreviewFramePumpRunning = false;
+      if (pendingSeekPreviewFrame) queueMicrotask(processAccurateSeekPreviewFrames);
+    }
+  }
+  function updateScrubSeekControls(target, bounds = scrubBounds) {
+    if (!bounds || bounds.duration <= 0 || !Number.isFinite(target)) return;
+    const progress = Math.max(0, Math.min(100, (target - bounds.start) / bounds.duration * 100));
+    seekBar.value = String(Math.round(progress * 10));
+    seekRow.style.setProperty('--seek-position', `${progress}%`);
+    $('currentTime').textContent = formatPlayerClock(Math.max(0, target - bounds.start));
+    durationTime.textContent = formatPlayerClock(bounds.duration);
+  }
+  function updateSeekControls() {
+    if (scrubActive && Number.isFinite(scrubTarget) && scrubBounds) {
+      updateScrubSeekControls(scrubTarget, scrubBounds);
+      return;
+    }
+    const bounds = mediaTimelineBounds();
+    const mediaTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const current = pendingSeekTarget !== null ? pendingSeekTarget : mediaTime;
+    const progress = bounds.duration > 0 ? Math.max(0, Math.min(100, (current - bounds.start) / bounds.duration * 100)) : 0;
+    const seekPosition = `${progress}%`;
+    seekBar.value = String(Math.round(progress * 10));
+    seekRow.style.setProperty('--seek-position', seekPosition);
+    seekBar.disabled = bounds.duration <= 0;
+    $('currentTime').textContent = formatPlayerClock(Math.max(0, current - bounds.start));
+    durationTime.textContent = formatPlayerClock(bounds.duration);
+    updateLiveButton();
+  }
+  function hideTimelinePreview() {
+    thumbnailActive = false;
+    thumbnailToken++;
+    pendingThumbnailRequest = null;
+    pendingLiveThumbnailRequest = null;
+    lastTimelinePreviewKey = null;
+    timelinePreview.hidden = true;
+    timelinePreview.classList.remove('waiting-frame');
+    previewTime.hidden = true;
+  }
+  function releaseThumbnailVideoDecoder() {
+    if (cancelActiveThumbnailOperation) cancelActiveThumbnailOperation();
+    if (thumbnailHls) {
+      try { thumbnailHls.destroy(); } catch {}
+      thumbnailHls = null;
+    }
+    if (thumbnailVideo) {
+      try { thumbnailVideo.pause(); thumbnailVideo.removeAttribute('src'); thumbnailVideo.load(); thumbnailVideo.remove(); } catch {}
+    }
+    thumbnailVideo = null;
+    thumbnailVideoPromise = null;
+  }
+  function clearStoryboardSheetCache() {
+    for (const bitmap of storyboardSheetCache.values()) {
+      try { bitmap?.close?.(); } catch {}
+    }
+    storyboardSheetCache.clear();
+    storyboardSheetInflight.clear();
+    lastStoryboardSheetIndex = -1;
+  }
+  function resetRemoteStoryboard() {
+    storyboardLoadToken++;
+    if (storyboardPollTimer) window.clearTimeout(storyboardPollTimer);
+    storyboardPollTimer = 0;
+    storyboardManifest = null;
+    window.__KICK_STORYBOARD_ACTIVE = false;
+    storyboardStatusUrl = '';
+    clearStoryboardSheetCache();
+  }
+  function disposeThumbnailVideo() {
+    hideSeekFrameOverlay();
+    hideTimelinePreview();
+    resetRemoteStoryboard();
+    // Pending requests are invalidated before the hidden decoder is released.
+    // Any in-flight seek can only finish as stale and can never paint a frame.
+    releaseThumbnailVideoDecoder();
+    pendingThumbnailRequest = null;
+    pendingLiveThumbnailRequest = null;
+    liveThumbnailUrl = '';
+    livePreviewHasFrame = false;
+    clearThumbnailCache();
+  }
+  function clearThumbnailCache() {
+    for (const bitmap of thumbnailCache.values()) {
+      try { bitmap?.close?.(); } catch {}
+    }
+    thumbnailCache.clear();
+  }
+  function cacheStoryboardSheet(index, bitmap) {
+    const previous = storyboardSheetCache.get(index);
+    if (previous && previous !== bitmap) {
+      try { previous.close?.(); } catch {}
+    }
+    storyboardSheetCache.delete(index);
+    storyboardSheetCache.set(index, bitmap);
+    while (storyboardSheetCache.size > STORYBOARD_SHEET_CACHE_LIMIT) {
+      const oldestIndex = storyboardSheetCache.keys().next().value;
+      const oldestBitmap = storyboardSheetCache.get(oldestIndex);
+      try { oldestBitmap?.close?.(); } catch {}
+      storyboardSheetCache.delete(oldestIndex);
+    }
+  }
+  function loadStoryboardSheet(index) {
+    if (!storyboardManifest || index < 0 || index >= storyboardManifest.sheets.length) {
+      return Promise.reject(new Error('Storyboard sheet is outside the manifest.'));
+    }
+    const cached = storyboardSheetCache.get(index);
+    if (cached) {
+      storyboardSheetCache.delete(index);
+      storyboardSheetCache.set(index, cached);
+      return Promise.resolve(cached);
+    }
+    if (storyboardSheetInflight.has(index)) return storyboardSheetInflight.get(index);
+    const sheet = storyboardManifest.sheets[index];
+    const requestToken = storyboardLoadToken;
+    const params = new URLSearchParams({key: String(window.__KICK_REMOTE_STORYBOARD_KEY || ''), file: String(sheet.file || '')});
+    let request;
+    request = fetch('/api/archive-storyboard-file?' + params, {cache:'no-store'})
+      .then(response => {
+        if (!response.ok) throw new Error(`Storyboard sheet request failed (HTTP ${response.status}).`);
+        return response.blob();
+      })
+      .then(blob => createImageBitmap(blob))
+      .then(bitmap => {
+        if (requestToken !== storyboardLoadToken || !storyboardManifest) {
+          try { bitmap.close?.(); } catch {}
+          throw new Error('Storyboard request was superseded by another archive.');
+        }
+        cacheStoryboardSheet(index, bitmap);
+        return bitmap;
+      })
+      .finally(() => {
+        if (storyboardSheetInflight.get(index) === request) storyboardSheetInflight.delete(index);
+      });
+    storyboardSheetInflight.set(index, request);
+    return request;
+  }
+  function prefetchStoryboardNeighbor(index) {
+    if (!storyboardManifest || storyboardManifest.sheets.length < 2) return;
+    const direction = lastStoryboardSheetIndex < 0 || index >= lastStoryboardSheetIndex ? 1 : -1;
+    lastStoryboardSheetIndex = index;
+    const neighbor = index + direction;
+    if (neighbor >= 0 && neighbor < storyboardManifest.sheets.length) {
+      void loadStoryboardSheet(neighbor).catch(() => {});
+    }
+  }
+  function drawStoryboardFrame(bitmap, frameIndex, sheetIndex, token, sequence) {
+    if (!bitmap || token !== thumbnailToken || !thumbnailActive || sequence < lastThumbnailPaintSequence || timelinePreview.hidden) return false;
+    const manifest = storyboardManifest;
+    if (!manifest) return false;
+    const sheet = manifest.sheets[sheetIndex];
+    const localIndex = frameIndex - Number(sheet?.start_frame || sheetIndex * manifest.frames_per_sheet);
+    if (localIndex < 0 || localIndex >= Number(sheet?.frames || manifest.frames_per_sheet)) return false;
+    const column = localIndex % manifest.columns;
+    const row = Math.floor(localIndex / manifest.columns);
+    const sourceX = column * manifest.thumbnail_width;
+    const sourceY = row * manifest.thumbnail_height;
+    previewCtx.drawImage(bitmap, sourceX, sourceY, manifest.thumbnail_width, manifest.thumbnail_height,
+      0, 0, previewCanvas.width, previewCanvas.height);
+    timelinePreview.classList.remove('waiting-frame');
+    lastThumbnailPaintSequence = sequence;
+    return true;
+  }
+  function queueStoryboardThumbnail(targetTime, token, sequence) {
+    const manifest = storyboardManifest;
+    if (!manifest || token !== thumbnailToken) return;
+    const interval = Number(manifest.interval_seconds) || 2;
+    const frameCount = Number(manifest.frame_count) || 0;
+    const framesPerSheet = Number(manifest.frames_per_sheet) || (manifest.columns * manifest.rows);
+    if (!frameCount || !framesPerSheet) return;
+    const frameIndex = Math.max(0, Math.min(frameCount - 1, Math.floor(Math.max(0, targetTime) / interval + 1e-7)));
+    const sheetIndex = Math.floor(frameIndex / framesPerSheet);
+    const cached = storyboardSheetCache.get(sheetIndex);
+    if (cached) {
+      storyboardSheetCache.delete(sheetIndex);
+      storyboardSheetCache.set(sheetIndex, cached);
+      drawStoryboardFrame(cached, frameIndex, sheetIndex, token, sequence);
+      prefetchStoryboardNeighbor(sheetIndex);
+      return;
+    }
+    loadStoryboardSheet(sheetIndex).then(bitmap => {
+      if (token !== thumbnailToken || sequence !== thumbnailRequestSequence || !thumbnailActive) return;
+      drawStoryboardFrame(bitmap, frameIndex, sheetIndex, token, sequence);
+      prefetchStoryboardNeighbor(sheetIndex);
+    }).catch(error => {
+      if (token === thumbnailToken && thumbnailActive) console.warn('Storyboard preview unavailable:', error);
+    });
+  }
+  function startRemoteStoryboard(statusUrl) {
+    resetRemoteStoryboard();
+    storyboardStatusUrl = String(statusUrl || '');
+    if (!storyboardStatusUrl || !window.__KICK_REMOTE_STORYBOARD_KEY) return;
+    const token = storyboardLoadToken;
+    let idleStateLogged = false;
+    const poll = async () => {
+      if (token !== storyboardLoadToken || !storyboardStatusUrl) return;
+      try {
+        const response = await fetch(storyboardStatusUrl, {cache:'no-store'});
+        const data = await response.json().catch(() => ({}));
+        if (token !== storyboardLoadToken) return;
+        if (response.ok && data.state === 'ready' && data.manifest) {
+          const manifest = data.manifest;
+          if (!Array.isArray(manifest.sheets) || !manifest.sheets.length || !Number(manifest.frame_count)) return;
+          storyboardManifest = manifest;
+          window.__KICK_STORYBOARD_ACTIVE = true;
+          console.info(`[SAM] Storyboard preview active: ${manifest.frame_count} frames, ${manifest.sheets.length} sheet(s).`);
+          pendingThumbnailRequest = null;
+          thumbnailToken++;
+          thumbnailRequestSequence++;
+          lastTimelinePreviewKey = null;
+          lastThumbnailPaintSequence = 0;
+          clearThumbnailCache();
+          releaseThumbnailVideoDecoder();
+          void loadStoryboardSheet(0).catch(error => console.warn('Could not preload storyboard:', error));
+          if (thumbnailActive && latestTimelinePointer) updateTimelinePreview(latestTimelinePointer);
+          return;
+        }
+        if (data.state === 'queued' || data.state === 'generating') {
+          idleStateLogged = false;
+          storyboardPollTimer = window.setTimeout(poll, 8000);
+        } else if (data.state === 'idle') {
+          if (!idleStateLogged) console.info('[SAM] No storyboard for this VOD yet; timeline preview is using the video decoder.');
+          idleStateLogged = true;
+          storyboardPollTimer = window.setTimeout(poll, 15000);
+        } else if (data.state === 'error') {
+          console.warn('Storyboard generation failed:', data.error || 'Unknown error');
+          storyboardPollTimer = window.setTimeout(poll, 65000);
+        }
+      } catch (error) {
+        if (token === storyboardLoadToken) {
+          console.warn('Could not check storyboard status:', error);
+          storyboardPollTimer = window.setTimeout(poll, 12000);
+        }
+      }
+    };
+    void poll();
+  }
+  async function ensureThumbnailVideo() {
+    if (liveMode) {
+      if (!liveManifestUrl) throw new Error('The live DVR manifest is not available.');
+      if (thumbnailVideo && thumbnailVideo.dataset.liveManifest === liveManifestUrl && thumbnailVideo.readyState >= 1) return thumbnailVideo;
+      if (thumbnailVideoPromise) await thumbnailVideoPromise;
+      if (thumbnailVideo && thumbnailVideo.dataset.liveManifest === liveManifestUrl && thumbnailVideo.readyState >= 1) return thumbnailVideo;
+      if (thumbnailHls) { try { thumbnailHls.destroy(); } catch {} thumbnailHls = null; }
+      if (thumbnailVideo) { try { thumbnailVideo.pause(); thumbnailVideo.removeAttribute('src'); thumbnailVideo.load(); thumbnailVideo.remove(); } catch {} }
+      const candidate = document.createElement('video');
+      candidate.muted = true;
+      candidate.preload = 'auto';
+      candidate.playsInline = true;
+      candidate.setAttribute('aria-hidden', 'true');
+      candidate.dataset.liveManifest = liveManifestUrl;
+      candidate.style.cssText = 'position:fixed;width:1px;height:1px;left:-10000px;top:-10000px;opacity:0;pointer-events:none';
+      document.body.append(candidate);
+      thumbnailVideo = candidate;
+      thumbnailVideoPromise = new Promise((resolve, reject) => {
+        let settled = false;
+        const finish = (ok, error) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timeout);
+          candidate.removeEventListener('loadedmetadata', onReady);
+          candidate.removeEventListener('error', onError);
+          ok ? resolve(candidate) : reject(error || new Error('Could not prepare the live DVR thumbnail stream.'));
+        };
+        const onReady = () => finish(true);
+        const onError = () => finish(false, new Error('The browser could not open the live DVR preview stream.'));
+        const timeout = window.setTimeout(() => finish(false, new Error('Timed out preparing live DVR thumbnails.')), 25000);
+        candidate.addEventListener('loadedmetadata', onReady, { once:true });
+        candidate.addEventListener('error', onError, { once:true });
+        if (window.Hls && window.Hls.isSupported()) {
+          thumbnailHls = new window.Hls({
+            enableWorker:true, lowLatencyMode:false, liveDurationInfinity:false,
+            liveSyncDurationCount:3, maxBufferLength:45, maxMaxBufferLength:180,
+            backBufferLength:1800, maxBufferHole:0.5, startPosition:-1,
+            startFragPrefetch:true
+          });
+          thumbnailHls.attachMedia(candidate);
+          thumbnailHls.loadSource(liveManifestUrl);
+        } else {
+          candidate.src = liveManifestUrl;
+          candidate.load();
+        }
+      });
+      try { return await thumbnailVideoPromise; }
+      finally { thumbnailVideoPromise = null; }
+    }
+    if (!videoObjectUrl) throw new Error('Open a video first.');
+    if (thumbnailVideo && thumbnailVideo.dataset.objectUrl === videoObjectUrl && thumbnailVideo.readyState >= 1) return thumbnailVideo;
+    if (thumbnailVideoPromise) await thumbnailVideoPromise;
+    if (thumbnailVideo && thumbnailVideo.dataset.objectUrl === videoObjectUrl && thumbnailVideo.readyState >= 1) return thumbnailVideo;
+    if (thumbnailVideo) {
+      try { thumbnailVideo.pause(); thumbnailVideo.removeAttribute('src'); thumbnailVideo.load(); } catch {}
+    }
+    const sourceUrl = videoObjectUrl;
+    const candidate = document.createElement('video');
+    candidate.muted = true;
+    candidate.preload = 'metadata';
+    candidate.playsInline = true;
+    candidate.setAttribute('aria-hidden', 'true');
+    candidate.dataset.objectUrl = sourceUrl;
+    candidate.src = sourceUrl;
+    thumbnailVideo = candidate;
+    thumbnailVideoPromise = new Promise((resolve, reject) => {
+      const onReady = () => resolve(candidate);
+      const onError = () => reject(new Error('The browser could not open the video for thumbnail preview.'));
+      if (candidate.readyState >= 1) { resolve(candidate); return; }
+      candidate.addEventListener('loadedmetadata', onReady, { once: true });
+      candidate.addEventListener('error', onError, { once: true });
+      candidate.load();
+    });
+    try {
+      await thumbnailVideoPromise;
+      if (sourceUrl !== videoObjectUrl) throw new Error('The archive was replaced while preparing the preview.');
+      return candidate;
+    } finally {
+      thumbnailVideoPromise = null;
+    }
+  }
+  function getThumbnailSeekTime(pv, targetTime) {
+    let requestedTime = targetTime;
+    if (liveMode) {
+      const mainBounds = scrubActive && scrubBounds ? scrubBounds : mediaTimelineBounds();
+      let thumbStart = 0;
+      let thumbEnd = Number.isFinite(pv.duration) ? pv.duration : 0;
+      try {
+        if (pv.seekable && pv.seekable.length) {
+          thumbStart = pv.seekable.start(0);
+          thumbEnd = pv.seekable.end(pv.seekable.length - 1);
+        }
+      } catch {}
+      const ratio = mainBounds.duration > 0
+        ? Math.max(0, Math.min(1, (targetTime - mainBounds.start) / mainBounds.duration))
+        : 1;
+      if (thumbEnd > thumbStart) requestedTime = thumbStart + ratio * (thumbEnd - thumbStart);
+    }
+    const maximum = Number.isFinite(pv.duration) ? Math.max(0, pv.duration - 0.08) : Math.max(0, (video.duration || 0) - 0.08);
+    return Math.max(0, Math.min(maximum, requestedTime));
+  }
+  function waitForThumbnailSeekIdle(pv, timeoutMs = 5000) {
+    if (!pv.seeking) return Promise.resolve(pv.readyState >= 2);
+    return new Promise(resolve => {
+      let settled = false;
+      const settle = ready => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        pv.removeEventListener('seeked', onSignal);
+        pv.removeEventListener('error', onSignal);
+        if (cancelActiveThumbnailOperation === cancel) cancelActiveThumbnailOperation = null;
+        resolve(ready && !pv.seeking && pv.readyState >= 2);
+      };
+      const onSignal = () => settle(true);
+      const cancel = () => settle(false);
+      const timeout = window.setTimeout(() => settle(true), timeoutMs);
+      cancelActiveThumbnailOperation = cancel;
+      pv.addEventListener('seeked', onSignal);
+      pv.addEventListener('error', onSignal);
+    });
+  }
+  function seekThumbnailVideo(pv, targetTime) {
+    const safeTime = getThumbnailSeekTime(pv, targetTime);
+    if (!pv.seeking && pv.readyState >= 2 && Math.abs(pv.currentTime - safeTime) < 0.22) {
+      return Promise.resolve(true);
+    }
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = ready => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        pv.removeEventListener('seeked', onSeeked);
+        pv.removeEventListener('error', onError);
+        if (cancelActiveThumbnailOperation === cancel) cancelActiveThumbnailOperation = null;
+        resolve(ready && !pv.seeking && pv.readyState >= 2);
+      };
+      const onSeeked = () => {
+        if (!pv.seeking) finish(pv.readyState >= 2);
+      };
+      const onError = () => finish(false);
+      const cancel = () => finish(false);
+      const timeout = window.setTimeout(() => finish(!pv.seeking && pv.readyState >= 2), liveMode ? 5000 : 7000);
+      cancelActiveThumbnailOperation = cancel;
+      pv.addEventListener('seeked', onSeeked);
+      pv.addEventListener('error', onError);
+      try {
+        // One destination per seek. Never change currentTime/fastSeek while the
+        // decoder is seeking; newer pointer positions replace the pending request.
+        if (typeof pv.fastSeek === 'function' && Math.abs(pv.currentTime - safeTime) > 1.25) pv.fastSeek(safeTime);
+        else pv.currentTime = safeTime;
+      } catch { finish(false); }
+    });
+  }
+  function cacheThumbnail(key, bitmap) {
+    const previous = thumbnailCache.get(key);
+    if (previous && previous !== bitmap) {
+      try { previous.close?.(); } catch {}
+    }
+    thumbnailCache.delete(key);
+    thumbnailCache.set(key, bitmap);
+    while (thumbnailCache.size > THUMBNAIL_CACHE_LIMIT) {
+      const oldestKey = thumbnailCache.keys().next().value;
+      const oldestBitmap = thumbnailCache.get(oldestKey);
+      try { oldestBitmap?.close?.(); } catch {}
+      thumbnailCache.delete(oldestKey);
+    }
+  }
+  function displayCachedThumbnail(key, token, sequence) {
+    const bitmap = thumbnailCache.get(key);
+    if (!bitmap || token !== thumbnailToken || sequence < lastThumbnailPaintSequence || timelinePreview.hidden) return false;
+    previewCtx.drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
+    timelinePreview.classList.remove('waiting-frame');
+    if (liveMode) livePreviewHasFrame = true;
+    lastThumbnailPaintSequence = sequence;
+    return true;
+  }
+  function queueLiveThumbnailFrame(targetTime, key, token, sequence) {
+    pendingLiveThumbnailRequest = {targetTime, key, token, sequence};
+    if (!liveThumbnailPumpRunning) void processLiveThumbnailRequests();
+  }
+  async function processLiveThumbnailRequests() {
+    if (liveThumbnailPumpRunning) return;
+    liveThumbnailPumpRunning = true;
+    try {
+      while (pendingLiveThumbnailRequest) {
+        const request = pendingLiveThumbnailRequest;
+        pendingLiveThumbnailRequest = null;
+        const waitMs = Math.max(0, LIVE_THUMBNAIL_FRAME_INTERVAL_MS - (performance.now() - lastLiveThumbnailFetchAt));
+        if (waitMs > 0) await new Promise(resolve => window.setTimeout(resolve, waitMs));
+        if (pendingLiveThumbnailRequest || !thumbnailRequestIsCurrent(request) || !liveThumbnailUrl) continue;
+
+        const separator = liveThumbnailUrl.includes('?') ? '&' : '?';
+        const url = `${liveThumbnailUrl}${separator}time=${encodeURIComponent(String(request.targetTime))}`;
+        lastLiveThumbnailFetchAt = performance.now();
+        const response = await fetch(url, {cache:'no-store'});
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          throw new Error(`Live thumbnail request failed (HTTP ${response.status})${detail ? ': ' + detail.slice(0, 180) : ''}`);
+        }
+        const bitmap = await createImageBitmap(await response.blob());
+        if (!thumbnailRequestIsCurrent(request) || pendingLiveThumbnailRequest) {
+          try { bitmap.close?.(); } catch {}
+          continue;
+        }
+        previewCtx.drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
+        timelinePreview.classList.remove('waiting-frame');
+        livePreviewHasFrame = true;
+        lastThumbnailPaintSequence = request.sequence;
+        cacheThumbnail(request.key, bitmap);
+      }
+    } catch (error) {
+      if (thumbnailActive && performance.now() - lastLiveThumbnailWarningAt > 3000) {
+        lastLiveThumbnailWarningAt = performance.now();
+        console.warn('Live DVR thumbnail preview unavailable:', error);
+      }
+    } finally {
+      liveThumbnailPumpRunning = false;
+      if (pendingLiveThumbnailRequest) queueMicrotask(processLiveThumbnailRequests);
+    }
+  }
+  async function captureThumbnailBitmap(pv) {
+    try {
+      return await createImageBitmap(pv, {
+        resizeWidth: previewCanvas.width,
+        resizeHeight: previewCanvas.height,
+        resizeQuality: 'low'
+      });
+    } catch (error) {
+      // Older Chromium builds may not support resize options for video sources.
+      const captureCanvas = document.createElement('canvas');
+      captureCanvas.width = previewCanvas.width;
+      captureCanvas.height = previewCanvas.height;
+      const captureContext = captureCanvas.getContext('2d', {alpha:false});
+      captureContext.drawImage(pv, 0, 0, captureCanvas.width, captureCanvas.height);
+      return await createImageBitmap(captureCanvas);
+    }
+  }
+  function thumbnailRequestIsCurrent(request) {
+    return !!request && request.token === thumbnailToken &&
+      request.sequence === thumbnailRequestSequence && thumbnailActive && !timelinePreview.hidden;
+  }
+  const THUMBNAIL_SEEK_RETARGET_INTERVAL_MS = 64;
+  const SCRUB_THUMBNAIL_SEEK_RETARGET_INTERVAL_MS = 110;
+  let lastThumbnailSeekRetargetAt = 0;
+  function retargetActiveThumbnailSeek(targetTime) {
+    // Keep the single-seek pump for VODs without a storyboard. A newer pointer
+    // position can replace its in-flight seek without starting concurrent decoders.
+    const pv = thumbnailVideo;
+    if (!pv || !pv.seeking || pv.readyState < 1) return;
+    const now = performance.now();
+    const retargetInterval = scrubActive
+      ? SCRUB_THUMBNAIL_SEEK_RETARGET_INTERVAL_MS
+      : THUMBNAIL_SEEK_RETARGET_INTERVAL_MS;
+    if (now - lastThumbnailSeekRetargetAt < retargetInterval) return;
+    lastThumbnailSeekRetargetAt = now;
+    const safeTime = getThumbnailSeekTime(pv, targetTime);
+    if (!Number.isFinite(safeTime) || Math.abs((Number(pv.currentTime) || 0) - safeTime) < 0.12) return;
+    try {
+      // Chromium coalesces currentTime updates while seeking; the last target
+      // wins, and the pump captures only after the decoder reaches that target.
+      pv.currentTime = safeTime;
+    } catch {}
+  }
+  function queueThumbnailFrame(targetTime, key, token, sequence) {
+    // Keep exactly one waiting request and retarget an active seek at most once
+    // per 64 ms. Stale frames are still discarded by the request sequence.
+    pendingThumbnailRequest = { targetTime, key, token, sequence };
+    retargetActiveThumbnailSeek(targetTime);
+    if (!thumbnailPumpRunning) void processThumbnailRequests();
+  }
+  async function processThumbnailRequests() {
+    if (thumbnailPumpRunning) return;
+    thumbnailPumpRunning = true;
+    try {
+      while (pendingThumbnailRequest) {
+        const request = pendingThumbnailRequest;
+        pendingThumbnailRequest = null;
+        // VODs without a storyboard use this hidden-decoder fallback. Live DVR
+        // normally uses its separate server-side segment-thumbnail request pump.
+        // In-flight seeks are retargeted by queueThumbnailFrame().
+        const livePlaybackHover = liveMode && !scrubActive && !video.paused;
+        // During VOD scrubbing, keep the separate thumbnail decoder to roughly
+        // 5 fps so it cannot compete with the main thread/GPU while the pointer
+        // itself continues to update at display refresh rate.
+        const frameInterval = livePlaybackHover ? 0 : (scrubActive ? 110 : THUMBNAIL_FRAME_INTERVAL_MS);
+        const waitMs = Math.max(0, frameInterval - (performance.now() - lastThumbnailFrameAt));
+        if (waitMs > 0) await new Promise(resolve => window.setTimeout(resolve, waitMs));
+        if (!thumbnailRequestIsCurrent(request)) continue;
+        // If a newer request arrived while rate-limited, skip the stale one.
+        if (pendingThumbnailRequest) continue;
+
+        const pv = await ensureThumbnailVideo();
+        if (!thumbnailRequestIsCurrent(request) || pendingThumbnailRequest) continue;
+        if (pv.seeking && !await waitForThumbnailSeekIdle(pv)) continue;
+        if (!thumbnailRequestIsCurrent(request) || pendingThumbnailRequest || pv.seeking) continue;
+
+        const ready = await seekThumbnailVideo(pv, request.targetTime);
+        lastThumbnailFrameAt = performance.now();
+        if (!ready || !thumbnailRequestIsCurrent(request) || pendingThumbnailRequest || pv.seeking) continue;
+
+        const bitmap = await captureThumbnailBitmap(pv);
+        if (!thumbnailRequestIsCurrent(request) || pendingThumbnailRequest ||
+            pv.readyState < 2 || pv.seeking) {
+          try { bitmap.close?.(); } catch {}
+          continue;
+        }
+        previewCtx.drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
+        timelinePreview.classList.remove('waiting-frame');
+        lastThumbnailPaintSequence = request.sequence;
+        cacheThumbnail(request.key, bitmap);
+      }
+    } catch (error) {
+      if (thumbnailActive) console.warn('Thumbnail preview unavailable:', error);
+    } finally {
+      thumbnailPumpRunning = false;
+      if (pendingThumbnailRequest) queueMicrotask(processThumbnailRequests);
+    }
+  }
+  let timelinePositionFrame = 0;
+  let latestTimelinePointer = null;
+  let timelinePointerInside = false;
+  let timelinePreviewGeometry = null;
+  let latestTimelineTargetTime = null;
+  function refreshTimelinePreviewGeometry() {
+    const seekRect = seekRow.getBoundingClientRect();
+    const panelRect = videoPanel.getBoundingClientRect();
+    timelinePreviewGeometry = seekRect.width > 0 ? {
+      seekLeft:seekRect.left,
+      seekWidth:seekRect.width,
+      seekTop:seekRect.top,
+      panelLeft:panelRect.left,
+      panelRight:panelRect.right
+    } : null;
+  }
+  function timelineTargetTime(point) {
+    const geometry = timelinePreviewGeometry;
+    const bounds = scrubActive && scrubBounds ? scrubBounds : mediaTimelineBounds();
+    if (!geometry || bounds.duration <= 0 || (!liveMode && !videoObjectUrl) || (liveMode && !liveManifestUrl)) return null;
+    const ratio = Math.max(0, Math.min(1, (point.clientX - geometry.seekLeft) / geometry.seekWidth));
+    return bounds.start + bounds.duration * ratio;
+  }
+  function updateTimelinePreviewPosition(point) {
+    const geometry = timelinePreviewGeometry;
+    const targetTime = timelineTargetTime(point);
+    latestTimelineTargetTime = targetTime;
+    if (!geometry || targetTime === null) return;
+    const previewHalfWidth = 122;
+    const previewX = Math.max(geometry.panelLeft + previewHalfWidth,
+      Math.min(geometry.panelRight - previewHalfWidth, point.clientX));
+    // Geometry is cached on pointerenter/resize. Pointer movement performs only
+    // compositor transforms, never layout reads or left/bottom layout writes.
+    const previewBottom = Math.max(0, window.innerHeight - geometry.seekTop + 53);
+    const previewTimeBottom = Math.max(0, previewBottom - 34);
+    timelinePreview.style.transform = `translate3d(${previewX}px, ${-(previewBottom + 6)}px, 0) translateX(-50%)`;
+    previewTime.style.transform = `translate3d(${previewX}px, ${-previewTimeBottom}px, 0) translateX(-50%)`;
+    previewTime.textContent = formatPlayerClock(targetTime);
+    timelinePreview.hidden = false;
+    previewTime.hidden = false;
+  }
+  function updateTimelinePreview(event) {
+    const targetTime = latestTimelineTargetTime;
+    if (targetTime === null) return;
+    const storyboardFrame = (!liveMode && storyboardManifest)
+      ? Math.max(0, Math.min(Number(storyboardManifest.frame_count || 1) - 1,
+          Math.floor(Math.max(0, targetTime) / (Number(storyboardManifest.interval_seconds) || 2) + 1e-7)))
+      : null;
+    const key = storyboardFrame !== null
+      ? `vod:storyboard:${storyboardFrame}`
+      : `${liveMode ? 'live' : 'vod'}:${Math.round(targetTime * 2) / 2}`;
+    thumbnailActive = true;
+    const token = thumbnailToken;
+    let sequence = 0;
+
+    // Browser mode uses the hidden decoder for the large intermediate frame.
+    // Native mode already gets that frame from the primary libmpv surface, so
+    // it must not start a second full-frame drag pump. The hidden decoder is
+    // retained only as the small-card fallback for VODs without a storyboard.
+    if (scrubActive && !window.__SAM_NATIVE_MODE) {
+      if ((liveMode && liveThumbnailUrl) || storyboardFrame !== null) {
+        queueAccurateSeekPreviewFrame(targetTime, 'scrub');
+      } else {
+        sequence = ++thumbnailRequestSequence;
+        queueAccurateSeekPreviewFrame(targetTime, 'scrub', {token, sequence});
+      }
+    } else if (scrubActive && window.__SAM_NATIVE_MODE && !liveMode && storyboardFrame === null) {
+      sequence = ++thumbnailRequestSequence;
+      queueThumbnailFrame(targetTime, key, token, sequence);
+    }
+
+    // Keep the compact hover card on its own slower thumbnail cadence.
+    if (key === lastTimelinePreviewKey) return;
+    lastTimelinePreviewKey = key;
+    if (!sequence) sequence = ++thumbnailRequestSequence;
+    if (!liveMode || !livePreviewHasFrame) timelinePreview.classList.add('waiting-frame');
+
+    if (liveMode && liveThumbnailUrl) {
+      if (thumbnailCache.has(key)) {
+        const cached = thumbnailCache.get(key);
+        thumbnailCache.delete(key);
+        thumbnailCache.set(key, cached);
+        displayCachedThumbnail(key, token, sequence);
+        return;
+      }
+      queueLiveThumbnailFrame(targetTime, key, token, sequence);
+      return;
+    }
+    if (storyboardFrame !== null) {
+      queueStoryboardThumbnail(targetTime, token, sequence);
+      return;
+    }
+    if (scrubActive) return;
+    if (thumbnailCache.has(key)) {
+      const cached = thumbnailCache.get(key);
+      thumbnailCache.delete(key);
+      thumbnailCache.set(key, cached);
+      displayCachedThumbnail(key, token, sequence);
+      return;
+    }
+
+    // VODs without a storyboard use the hidden decoder for hover; during drag,
+    // the accurate-frame queue above supplies both the main image and small card.
+    queueThumbnailFrame(targetTime, key, token, sequence);
+  }
+  function scheduleTimelinePreview(eventOrPoint) {
+    latestTimelinePointer = { clientX:eventOrPoint.clientX };
+    if (timelinePositionFrame) return;
+    timelinePositionFrame = requestAnimationFrame(() => {
+      timelinePositionFrame = 0;
+      if (!timelinePointerInside || !latestTimelinePointer) return;
+      updateTimelinePreviewPosition(latestTimelinePointer);
+      updateTimelinePreview(latestTimelinePointer);
+    });
+  }
+  function refreshAndRescheduleTimelinePreview() {
+    refreshTimelinePreviewGeometry();
+    if (timelinePointerInside && latestTimelinePointer) scheduleTimelinePreview(latestTimelinePointer);
+  }
+  function leaveTimelinePreview() {
+    timelinePointerInside = false;
+    latestTimelinePointer = null;
+    latestTimelineTargetTime = null;
+    if (timelinePositionFrame) cancelAnimationFrame(timelinePositionFrame);
+    timelinePositionFrame = 0;
+    hideTimelinePreview();
+  }
+  seekRow.addEventListener('pointermove', scheduleTimelinePreview);
+  seekRow.addEventListener('pointermove', event => { if (event.pointerType === 'mouse' || event.pointerType === 'pen') { seekRow.classList.remove('keyboard-seeking'); videoControls.classList.remove('keyboard-seeking'); } });
+  seekRow.addEventListener('pointerenter', event => {
+    timelinePointerInside = true;
+    refreshTimelinePreviewGeometry();
+    scheduleTimelinePreview(event);
+  });
+  seekRow.addEventListener('pointerleave', leaveTimelinePreview);
+  seekRow.addEventListener('pointerdown', event => { timelinePointerInside = true; scheduleTimelinePreview(event); });
+  window.addEventListener('resize', refreshAndRescheduleTimelinePreview, {passive:true});
+  window.addEventListener('scroll', refreshAndRescheduleTimelinePreview, {passive:true, capture:true});
+  document.addEventListener('fullscreenchange', refreshAndRescheduleTimelinePreview);
+  if (typeof ResizeObserver !== 'undefined') {
+    const timelineGeometryObserver = new ResizeObserver(refreshAndRescheduleTimelinePreview);
+    timelineGeometryObserver.observe(seekRow);
+    timelineGeometryObserver.observe(videoPanel);
+  }
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await videoPanel.requestFullscreen();
+    } catch (error) { console.warn('Fullscreen unavailable:', error); }
+  }
+  $('playButton').addEventListener('click', togglePlayback);
+  function toggleMute() {
+    if (video.muted || video.volume <= 0.001) {
+      video.muted = false;
+      video.volume = rememberedVolume > 0 ? rememberedVolume : 0.6;
+    } else {
+      rememberedVolume = video.volume;
+      video.muted = true;
+    }
+    updateVolumeControls();
+  }
+  $('muteButton').addEventListener('click', () => {
+    toggleMute();
+    showVolumePopup();
+    scheduleHideVolumePopup(VOLUME_FEEDBACK_HOLD_MS);
+  });
+  let volumePointerAdjusting = false;
+  function finishVolumePointerAdjust() {
+    if (!volumePointerAdjusting) return;
+    volumePointerAdjusting = false;
+    if (document.activeElement === volumeBar) volumeBar.blur();
+    if (!volumeHoverZone.matches(':hover')) scheduleHideVolumePopup(180);
+    if (!videoPanel.matches(':hover')) hideVideoControls();
+    else revealVideoControls();
+  }
+  volumeBar.addEventListener('pointerdown', () => {
+    volumePointerAdjusting = true;
+    window.clearTimeout(controlsIdleTimer);
+    showVolumePopup();
+    revealVideoControls();
+  });
+  window.addEventListener('pointerup', finishVolumePointerAdjust);
+  volumeBar.addEventListener('pointercancel', finishVolumePointerAdjust);
+  window.addEventListener('blur', finishVolumePointerAdjust);
+  volumeBar.addEventListener('input', () => {
+    const previous = video.muted ? 0 : video.volume;
+    const value = Math.max(0, Math.min(1, Number(volumeBar.value)));
+    video.volume = value;
+    video.muted = value <= 0.001;
+    if (value > 0.001) rememberedVolume = value;
+    updateVolumeControls();
+  });
+  let seekFeedbackTimer = null;
+  let seekFeedbackHideTimer = null;
+  let seekFeedbackIntroTimer = null;
+  let seekFeedbackIntroDelayTimer = null;
+  let seekFeedbackIntroPending = false;
+  let seekFeedbackSum = 0;
+  function clearSeekFeedback(resetTotal = true) {
+    window.clearTimeout(seekFeedbackTimer);
+    window.clearTimeout(seekFeedbackHideTimer);
+    window.clearTimeout(seekFeedbackIntroTimer);
+    window.clearTimeout(seekFeedbackIntroDelayTimer);
+    seekFeedbackIntroPending = false;
+    seekRow.classList.remove('unified-seek-active');
+    seekFeedback.classList.remove('feedback', 'zero', 'hiding', 'intro');
+    seekFeedbackShape.style.removeProperty('--capsule-scale');
+    seekFeedbackValue.textContent = '';
+    if (resetTotal) seekFeedbackSum = 0;
+  }
+  const seekFeedbackMeasureCanvas = document.createElement('canvas');
+  const seekFeedbackMeasureContext = seekFeedbackMeasureCanvas.getContext('2d');
+  function setSeekFeedbackWidth(total) {
+    if (total === 0) {
+      seekFeedbackShape.style.setProperty('--capsule-scale', String(32 / 88));
+      return;
+    }
+    // Canvas text measurement does not trigger a DOM layout read. The pill itself
+    // is a fixed-width layer and expands only through compositor transform.
+    seekFeedbackMeasureContext.font = '500 14px Roboto,Arial,Helvetica,sans-serif';
+    const labelWidth = seekFeedbackMeasureContext.measureText(seekFeedbackValue.textContent || '').width;
+    const targetWidth = Math.max(38, Math.min(88, Math.ceil(labelWidth + 20)));
+    seekFeedbackShape.style.setProperty('--capsule-scale', String(targetWidth / 88));
+  }
+  function hideSeekCapsule(delay = 1250) {
+    window.clearTimeout(seekFeedbackTimer);
+    window.clearTimeout(seekFeedbackHideTimer);
+    seekFeedbackTimer = window.setTimeout(() => {
+      seekRow.classList.remove('unified-seek-active');
+      seekFeedback.classList.add('hiding');
+      // Once the capsule starts disappearing, the next seek is a fresh burst.
+      seekFeedbackSum = 0;
+      seekFeedbackHideTimer = window.setTimeout(() => {
+        window.clearTimeout(seekFeedbackIntroTimer);
+        window.clearTimeout(seekFeedbackIntroDelayTimer);
+        seekFeedbackIntroPending = false;
+        seekFeedback.classList.remove('hiding', 'feedback', 'zero', 'intro');
+        seekFeedbackShape.style.removeProperty('--capsule-scale');
+        seekFeedbackValue.textContent = '';
+        seekFeedbackSum = 0;
+      }, 270);
+    }, delay);
+  }
+  function showSeekFeedback(delta) {
+    if (!seekFeedback || !Number.isFinite(delta) || Math.abs(delta) < 0.35) return;
+    const wasHiding = seekFeedback.classList.contains('hiding');
+    const alreadyExpanded = seekFeedback.classList.contains('feedback') && !wasHiding;
+    // Do not carry the previous amount into a capsule that is no longer visible.
+    if (wasHiding || (!alreadyExpanded && !seekFeedbackIntroPending)) seekFeedbackSum = 0;
+    const needsIntro = !alreadyExpanded && !seekFeedbackIntroPending;
+    if (needsIntro) {
+      // Let the red played track reach its new position before the capsule grows.
+      seekFeedback.classList.remove('feedback', 'intro', 'hiding');
+      seekFeedbackShape.style.removeProperty('--capsule-scale');
+      seekFeedbackIntroPending = true;
+    }
+    seekFeedbackSum += delta;
+    const total = Math.abs(seekFeedbackSum) < 0.35 ? 0 : Math.round(seekFeedbackSum);
+    seekFeedbackValue.textContent = total === 0 ? '0' : `${total < 0 ? '−' : '+'}${Math.abs(total)}`;
+    seekFeedback.classList.toggle('zero', total === 0);
+    seekFeedback.classList.remove('hiding');
+    seekRow.classList.add('unified-seek-active');
+    if (alreadyExpanded) setSeekFeedbackWidth(total);
+    if (needsIntro) {
+      window.clearTimeout(seekFeedbackIntroDelayTimer);
+      seekFeedbackIntroDelayTimer = window.setTimeout(() => {
+        seekFeedbackIntroDelayTimer = null;
+        seekFeedbackIntroPending = false;
+        const latestTotal = Math.abs(seekFeedbackSum) < 0.35 ? 0 : Math.round(seekFeedbackSum);
+        setSeekFeedbackWidth(latestTotal);
+        seekFeedback.classList.toggle('zero', latestTotal === 0);
+        seekFeedback.classList.add('feedback', 'intro');
+        window.clearTimeout(seekFeedbackIntroTimer);
+        seekFeedbackIntroTimer = window.setTimeout(() => seekFeedback.classList.remove('intro'), 370);
+      }, 125);
+    }
+    hideSeekCapsule(1250);
+  }
+  function beginSeekScrub(event) {
+    if (event.button !== 0 || event.isPrimary === false || scrubActive) return;
+    const bounds = mediaTimelineBounds();
+    if (bounds.duration <= 0) return;
+    event.preventDefault();
+    scrubPointerId = event.pointerId;
+    try { seekRow.setPointerCapture(event.pointerId); } catch {}
+    hideSeekFrameOverlay();
+    scrubRect = seekRow.getBoundingClientRect();
+    scrubWasPlaying = !video.paused;
+    scrubActive = true;
+    scrubBounds = bounds;
+    scrubTarget = null;
+    cancelScheduledChatRender();
+    // The primary libmpv decoder follows the pointer during scrubbing. The
+    // timeline hover card remains an independent, low-resolution preview.
+    thumbnailToken++;
+    thumbnailRequestSequence++;
+    pendingThumbnailRequest = null;
+    lastTimelinePreviewKey = null;
+    seekRow.classList.add('scrubbing');
+    seekRow.classList.remove('keyboard-seeking');
+    clearSeekFeedback(true);
+    if (window.__SAM_NATIVE_MODE && typeof video.beginScrub === 'function') {
+      video.beginScrub();
+    } else if (scrubWasPlaying) {
+      video.pause();
+    }
+    updateScrubFromPointer(event.clientX);
+  }
+  function updateScrubFromPointer(clientX) {
+    if (!scrubActive || !scrubBounds || !scrubRect || scrubRect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - scrubRect.left) / scrubRect.width));
+    const target = scrubBounds.start + scrubBounds.duration * ratio;
+    scrubTarget = target;
+    pendingSeekTarget = target;
+    // Ask the primary decoder for an approximate frame immediately. Requests
+    // are coalesced by the native bridge, so obsolete pointer positions do not
+    // build a queue behind the latest one.
+    if (window.__SAM_NATIVE_MODE && typeof video.fastSeek === 'function') {
+      video.fastSeek(target);
+    }
+    updateScrubSeekControls(target, scrubBounds);
+    clearSeekFeedback(true);
+  }
+  function queueScrubPointerUpdate(clientX) {
+    queuedScrubPointerX = clientX;
+    if (scrubPointerFrame) return;
+    scrubPointerFrame = requestAnimationFrame(() => {
+      scrubPointerFrame = 0;
+      const x = queuedScrubPointerX;
+      queuedScrubPointerX = null;
+      if (Number.isFinite(x)) updateScrubFromPointer(x);
+    });
+  }
+  async function endSeekScrub(event) {
+    if (!scrubActive) return;
+    if (event && scrubPointerId !== null && event.pointerId !== undefined && event.pointerId !== scrubPointerId) return;
+    if (event?.type === 'pointerup' && Number.isFinite(event.clientX)) updateScrubFromPointer(event.clientX);
+    else if (Number.isFinite(queuedScrubPointerX)) updateScrubFromPointer(queuedScrubPointerX);
+    if (scrubPointerFrame) cancelAnimationFrame(scrubPointerFrame);
+    scrubPointerFrame = 0;
+    queuedScrubPointerX = null;
+    scrubActive = false;
+    seekRow.classList.remove('scrubbing');
+    const target = scrubTarget;
+    const shouldResume = scrubWasPlaying;
+    scrubTarget = null;
+    scrubBounds = null;
+    scrubRect = null;
+    scrubPointerId = null;
+    if (Number.isFinite(target)) {
+      pendingSeekTarget = target;
+      // Let the last coalesced libmpv keyframe seek paint its first frame before the
+      // precise release seek refines the landing position.
+      if (window.__SAM_NATIVE_MODE) await new Promise(resolve => window.setTimeout(resolve, 55));
+      await waitForPreciseScrubSeek(target);
+    }
+    // Restore the user's original play/pause state after the final frame lands.
+    // libmpv pauses A/V together while scrubbing, so the audio clock stays aligned.
+    hideSeekFrameOverlay();
+    if (window.__SAM_NATIVE_MODE && typeof video.finishScrub === 'function') {
+      video.finishScrub(shouldResume);
+    } else if (shouldResume) {
+      video.play().catch(() => {});
+    }
+    scrubWasPlaying = false;
+    updateSeekControls();
+    if (Number.isFinite(target)) scheduleChatRender(true, target, 0);
+    if (timelinePointerInside && latestTimelinePointer) {
+      lastTimelinePreviewKey = null;
+      scheduleTimelinePreview(latestTimelinePointer);
+    }
+  }
+  seekRow.addEventListener('pointerdown', beginSeekScrub);
+  seekRow.addEventListener('pointermove', event => {
+    if (scrubActive && event.pointerId === scrubPointerId) queueScrubPointerUpdate(event.clientX);
+  });
+  seekRow.addEventListener('pointerup', event => { void endSeekScrub(event); });
+  seekRow.addEventListener('pointercancel', event => { void endSeekScrub(event); });
+  seekRow.addEventListener('lostpointercapture', event => { void endSeekScrub(event); });
+  window.addEventListener('pointerup', event => { if (scrubActive) void endSeekScrub(event); });
+  seekBar.addEventListener('input', () => {
+    const bounds = mediaTimelineBounds();
+    if (bounds.duration <= 0) return;
+    const target = bounds.start + bounds.duration * Number(seekBar.value) / 1000;
+    pendingSeekTarget = target;
+    try { video.currentTime = target; } catch { pendingSeekTarget = null; }
+    updateSeekControls();
+    scheduleChatRender(false, target, 0);
+  });
+  $('goLiveButton').addEventListener('click', jumpToLiveEdge);
+  $('fullscreenButton').addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => {
+    const active = document.fullscreenElement === videoPanel;
+    $('fullscreenButton').title = active ? 'Exit fullscreen' : 'Fullscreen';
+    $('fullscreenButton').setAttribute('aria-label', active ? 'Exit fullscreen' : 'Fullscreen');
+    // Fullscreen temporarily removes the video panel from the grid's normal flow.
+    // Re-apply the remembered chat percentage after the browser restores the grid.
+    requestAnimationFrame(() => {
+      applyChatWidth(false);
+      requestAnimationFrame(() => applyChatWidth(false));
+    });
+    revealVideoControls();
+  });
+  video.addEventListener('volumechange', updateVolumeControls);
+  video.addEventListener('loadedmetadata', () => { resizeSeekFrameOverlay(); updateSeekControls(); });
+  video.addEventListener('durationchange', () => { resizeSeekFrameOverlay(); updateSeekControls(); });
+  video.addEventListener('play', updatePlaybackButton);
+  video.addEventListener('pause', updatePlaybackButton);
+  video.addEventListener('ended', updatePlaybackButton);
+  let entries = [];
+  let videoStartMs = null;
+  let videoObjectUrl = null;
+  let liveMode = false;
+  let liveChatPollingEnabled = false;
+  let liveHls = null;
+  let liveChatTimer = null;
+  let liveStateTimer = null;
+  let liveChatOffset = 0;
+  let liveChatUrl = '';
+  let liveStateUrl = '';
+  let liveManifestUrl = '';
+  let liveThumbnailUrl = '';
+  let livePreviewHasFrame = false;
+  let liveThumbnailPumpRunning = false;
+  let pendingLiveThumbnailRequest = null;
+  let lastLiveThumbnailFetchAt = 0;
+  let lastLiveThumbnailWarningAt = 0;
+  const LIVE_THUMBNAIL_FRAME_INTERVAL_MS = 105;
+  let liveTransitioning = false;
+  let thumbnailVideo = null;
+  let thumbnailVideoPromise = null;
+  let thumbnailHls = null;
+  let storyboardManifest = null;
+  let storyboardStatusUrl = '';
+  let storyboardLoadToken = 0;
+  let storyboardPollTimer = 0;
+  let lastStoryboardSheetIndex = -1;
+  const storyboardSheetCache = new Map();
+  const storyboardSheetInflight = new Map();
+  const STORYBOARD_SHEET_CACHE_LIMIT = 2;
+  let thumbnailPumpRunning = false;
+  let cancelActiveThumbnailOperation = null;
+  let pendingThumbnailRequest = null;
+  let lastThumbnailFrameAt = 0;
+  const THUMBNAIL_FRAME_INTERVAL_MS = 80;
+  let thumbnailToken = 0;
+  let thumbnailActive = false;
+  let thumbnailRequestSequence = 0;
+  let lastThumbnailPaintSequence = 0;
+  let lastTimelinePreviewKey = null;
+  const thumbnailCache = new Map();
+  const THUMBNAIL_CACHE_LIMIT = 140;
+  let lastRenderedIndex = -1;
+  let lastRenderStartIndex = -1;
+  let lastRenderQuery = '';
+  let lastRenderCount = 0;
+  let lastVisibleChatCount = 0;
+  let chatRenderFrame = 0;
+  let chatRenderTimer = null;
+  let pendingChatRenderForce = false;
+  let pendingChatRenderTime = null;
+  let lastChatRenderAt = 0;
+  let userScrolled = false;
+  const chatListElement = $('chatList');
+  const chatJumpLatest = $('chatJumpLatest');
+  const CHAT_FOLLOW_BOTTOM_THRESHOLD_PX = 56;
+  function updateChatLatestButton() {
+    if (!chatListElement || !chatJumpLatest) return;
+    const distanceFromBottom = chatListElement.scrollHeight - chatListElement.scrollTop - chatListElement.clientHeight;
+    userScrolled = distanceFromBottom > CHAT_FOLLOW_BOTTOM_THRESHOLD_PX;
+    chatJumpLatest.classList.toggle('visible', entries.length > 0 && userScrolled);
+    chatJumpLatest.setAttribute('aria-hidden', String(!(entries.length > 0 && userScrolled)));
+  }
+  function jumpToLatestMessages() {
+    userScrolled = false;
+    // A smooth scroll can finish at yesterday's scrollHeight while live messages
+    // arrive during the animation. Snap to the current bottom and resume following.
+    chatListElement.scrollTop = chatListElement.scrollHeight;
+    updateChatLatestButton();
+  }
+  chatListElement.addEventListener('scroll', updateChatLatestButton, { passive:true });
+  chatJumpLatest.addEventListener('click', jumpToLatestMessages);
+  // The jump pill is an overlay sibling of the scrollable list. Forward wheel
+  // input over the pill to the list so it never becomes a dead scrolling zone.
+  const chatListWrap = chatJumpLatest.parentElement;
+  chatListWrap.addEventListener('wheel', event => {
+    if (chatJumpLatest.contains(event.target)) {
+      chatListElement.scrollTop += event.deltaY;
+      if (event.deltaX) chatListElement.scrollLeft += event.deltaX;
+      event.preventDefault();
+    }
+  }, { passive:false });
+  const splitter = $('splitter');
+  const workspace = $('workspace');
+  const CHAT_WIDTH_KEY = 'kickVodChatWidthPercent';
+
+  let chatWidthPercent = 15;
+  function applyChatWidth(persist = false) {
+    const totalWidth = Math.max(1, workspace.clientWidth || window.innerWidth);
+    const minPercent = Math.min(210 / totalWidth * 100, 35);
+    chatWidthPercent = Math.max(minPercent, Math.min(40, chatWidthPercent));
+    workspace.style.setProperty('--chat-width', `${chatWidthPercent.toFixed(2)}%`);
+    splitter.setAttribute('aria-valuenow', String(Math.round(chatWidthPercent)));
+    if (persist) {
+      try { localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent)); } catch {}
+    }
+  }
+  function setChatWidth(px, persist = true) {
+    const totalWidth = Math.max(1, workspace.clientWidth || window.innerWidth);
+    chatWidthPercent = px / totalWidth * 100;
+    applyChatWidth(persist);
+  }
+  function restoreChatWidth() {
+    chatWidthPercent = 15;
+    try {
+      const saved = Number(localStorage.getItem(CHAT_WIDTH_KEY));
+      if (Number.isFinite(saved) && saved >= 13 && saved <= 40) chatWidthPercent = saved;
+    } catch {}
+    applyChatWidth(false);
+  }
+  let draggingSplitter = false;
+  splitter.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    draggingSplitter = true;
+    splitter.setPointerCapture(event.pointerId);
+    workspace.querySelector('.workspace-grid').classList.add('resizing');
+    document.body.classList.add('resizing');
+    event.preventDefault();
+  });
+  splitter.addEventListener('pointermove', (event) => {
+    if (!draggingSplitter) return;
+    const bounds = workspace.getBoundingClientRect();
+    setChatWidth(bounds.right - event.clientX);
+  });
+  function stopSplitterDrag() {
+    if (!draggingSplitter) return;
+    draggingSplitter = false;
+    workspace.querySelector('.workspace-grid').classList.remove('resizing');
+    document.body.classList.remove('resizing');
+  }
+  splitter.addEventListener('pointerup', stopSplitterDrag);
+  splitter.addEventListener('pointercancel', stopSplitterDrag);
+  splitter.addEventListener('lostpointercapture', stopSplitterDrag);
+  splitter.addEventListener('dblclick', () => setChatWidth(workspace.clientWidth * 0.15));
+  splitter.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const current = workspace.querySelector('.chat-panel').getBoundingClientRect().width;
+    setChatWidth(current + (event.key === 'ArrowLeft' ? 16 : -16));
+  });
+  window.addEventListener('resize', () => {
+    if (workspace.style.display !== 'none') applyChatWidth(false);
+  });
+
+  function setStatus(message, kind = '') {
+    const el = $('loadStatus');
+    el.textContent = message;
+    el.className = 'status ' + kind;
+  }
+
+  function updateFileName(inputId, labelId) {
+    const file = $(inputId).files[0];
+    const label = $(labelId);
+    if (!file) {
+      label.textContent = 'No file selected';
+      label.classList.remove('selected');
+      return;
+    }
+    const size = file.size >= 1024 * 1024
+      ? `${(file.size / 1024 / 1024).toFixed(1)} MiB`
+      : `${(file.size / 1024).toFixed(0)} KiB`;
+    label.textContent = `${file.name} · ${size}`;
+    label.title = file.name;
+    label.classList.add('selected');
+  }
+  for (const [inputId, labelId] of [
+    ['videoFile', 'videoFileName'],
+    ['chatFile', 'chatFileName'],
+    ['metadataFile', 'metadataFileName']
+  ]) {
+    $(inputId).addEventListener('change', () => updateFileName(inputId, labelId));
+  }
+  document.querySelectorAll('[data-file-target]').forEach(button => {
+    button.addEventListener('click', () => $(button.dataset.fileTarget).click());
+  });
+  function formatClock(seconds, tenths = false) {
+    if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+    const base = [h, m, s].map(v => String(v).padStart(2, '0')).join(':');
+    return tenths ? base + '.' + Math.floor((seconds % 1) * 10) : base;
+  }
+  function formatPlayerClock(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
+    const total = Math.floor(seconds);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    return hours > 0
+      ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+      : `${minutes}:${String(secs).padStart(2, '0')}`;
+  }
+  function timestampToMs(value) {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) return null;
+      // Some chat exporters serialize Unix timestamps as strings.
+      if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) value = Number(trimmed);
+      else {
+        const parsed = Date.parse(trimmed);
+        return Number.isFinite(parsed) ? parsed : null;
+      }
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+    if (value > 1e14) return value / 1000; // Unix microseconds
+    if (value > 1e11) return value;        // Unix milliseconds
+    if (value > 1e9) return value * 1000;  // Unix seconds
+    return null;
+  }
+  function safeText(value) {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+    return '';
+  }
+  function getMessageText(item) {
+    for (const key of ['message', 'content', 'text', 'body', 'chatmessage', 'chat_message']) {
+      const value = item[key];
+      if (typeof value === 'string' && value.length) return value;
+    }
+    const type = safeText(item.message_type || item.type || 'event');
+    const labels = {
+      subscription: 'New subscription', gifted_subscription: 'Gift subscription',
+      follow: 'New follower', host: 'Host', pin_message: 'Pinned message',
+      message_deleted: 'Message deleted', user_banned: 'User banned',
+      poll: 'Poll event'
+    };
+    return labels[type] || ('[' + type + ']');
+  }
+  function isVkChatMessage(item) {
+    const platform = safeText(item.platform || item.platform_key || '').toLocaleLowerCase();
+    return platform.includes('vk') || platform.includes('вк');
+  }
+  // Assign distinct, readable colors to viewers in the order they first appear.
+  // The key is stable for the whole archive, including messages arriving later in Live DVR.
+  const chatAuthorColors = new Map();
+  function hslToHex(hue, saturation, lightness) {
+    const h = ((hue % 360) + 360) % 360 / 360;
+    const s = saturation / 100, l = lightness / 100;
+    const channel = n => {
+      const k = (n + h * 12) % 12;
+      const a = s * Math.min(l, 1 - l);
+      const value = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+      return Math.round(255 * value).toString(16).padStart(2, '0');
+    };
+    return '#' + channel(0) + channel(8) + channel(4);
+  }
+  function stableAuthorColor(author, platform) {
+    const userId = safeText(author.user_id || author.id || author.userId || author.user_id_str).trim();
+    const nick = safeText(author.name || author.username || author.display_name || author.displayName).trim();
+    if (!userId && !nick) return '';
+    // Prefer the platform username when available, so optional/missing IDs on
+    // some event types do not change the viewer's assigned color mid-recording.
+    const identityValue = nick || `id:${userId}`;
+    const identity = `${safeText(platform || 'archive').toLocaleLowerCase()}:${identityValue.normalize('NFKC').toLocaleLowerCase()}`;
+    if (chatAuthorColors.has(identity)) return chatAuthorColors.get(identity);
+    const slot = chatAuthorColors.size;
+    // Golden-angle spacing avoids clusters of similar hues as the viewer list grows.
+    const color = hslToHex((slot * 137.507764 + 22) % 360, 72 + (slot % 3) * 4, 70 + (slot % 2) * 3);
+    chatAuthorColors.set(identity, color);
+    return color;
+  }
+  function normalizeEntry(item, sourceLine) {
+    const stamp = item.timestamp ?? item.timestamp_ms ?? item.created_at ?? item.createdAt ?? item.time ?? item.ts;
+    const ms = timestampToMs(stamp);
+    if (ms === null) return null;
+    let author = item.author && typeof item.author === 'object' ? item.author : null;
+    if (!author) {
+      author = {
+        name: item.username || item.user || item.chatname || '',
+        display_name: item.chatname || item.display_name || item.username || item.user || '',
+        colour: item.nameColor || item.name_color || item.color || ''
+      };
+    } else if (!author.display_name && (item.chatname || item.username)) {
+      author = {...author, display_name: item.chatname || item.username};
+    }
+    const platform = safeText(item.platform || item.platform_key || '').toLocaleLowerCase();
+    const vkMessage = isVkChatMessage(item);
+    if (vkMessage) author = {...author, badges: []};
+    const assignedColor = stableAuthorColor(author, platform);
+    if (assignedColor) author = {...author, colour: assignedColor};
+    return {
+      raw: item,
+      timestampMs: ms,
+      author,
+      platform: vkMessage ? 'vk' : platform,
+      message: getMessageText(item),
+      emotes: Array.isArray(item.emotes) ? item.emotes : [],
+      messageType: safeText(item.message_type || item.type || 'text_message'),
+      sourceLine
+    };
+  }
+  function firstEntryAtVideoStart() {
+    if (videoStartMs === null) return entries.length;
+    let lo = 0, hi = entries.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (entries[mid].timestampMs < videoStartMs) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+  function upperBoundVideoTime(seconds, lowerBound = firstEntryAtVideoStart()) {
+    if (videoStartMs === null) return 0;
+    const thresholdMs = videoStartMs + (seconds + (Number($('offset').value) || 0)) * 1000;
+    let lo = lowerBound, hi = entries.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (entries[mid].timestampMs <= thresholdMs) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+  function appendEmoteAwareText(container, entry) {
+    const message = entry.message;
+    const emotes = entry.emotes;
+    const ranges = [];
+    for (const emote of emotes) {
+      const url = emote?.images?.[0]?.url;
+      if (!url || !Array.isArray(emote.locations)) continue;
+      for (const location of emote.locations) {
+        const match = String(location).match(/^(\d+)-(\d+)$/);
+        if (match) ranges.push({ start: Number(match[1]), end: Number(match[2]), url, name: emote.name || 'emote' });
+      }
+    }
+    ranges.sort((a,b) => a.start - b.start);
+    let cursor = 0;
+    for (const r of ranges) {
+      if (r.start < cursor || r.start >= message.length || r.end < r.start) continue;
+      const endExclusive = Math.min(message.length, r.end + 1);
+      container.appendChild(document.createTextNode(message.slice(cursor, r.start)));
+      const img = document.createElement('img');
+      img.className = 'emote'; img.src = r.url; img.alt = ':' + r.name + ':'; img.title = r.name; img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      container.appendChild(img);
+      cursor = endExclusive;
+    }
+    container.appendChild(document.createTextNode(message.slice(cursor)));
+    if (!ranges.length) container.textContent = message;
+  }
+  function signedSeconds(value) {
+    const sign = value > 0 ? '+' : value < 0 ? '−' : '';
+    return `${sign}${Math.abs(value).toFixed(2)} sec`;
+  }
+  function updateOffsetLabel() {
+    $('offsetValue').textContent = signedSeconds(Number($('offset').value) || 0);
+  }
+
+  function makeChatRow(entry) {
+    const row = document.createElement('div');
+    row.className = 'chat-message';
+    const time = document.createElement('span');
+    time.className = 'chat-time';
+    const videoTime = (entry.timestampMs - videoStartMs) / 1000 - Number($('offset').value);
+    time.textContent = formatClock(videoTime);
+    row.appendChild(time);
+
+    const body = document.createElement('div'); body.className = 'chat-body';
+    const author = entry.author || {};
+    const badges = Array.isArray(author.badges) ? author.badges : [];
+    if (badges.length) {
+      const badgeWrap = document.createElement('span'); badgeWrap.className = 'badges';
+      for (const badge of badges.slice(0, 5)) {
+        const url = badge?.icons?.[0]?.url;
+        if (!url) continue;
+        const img = document.createElement('img'); img.src = url; img.alt = badge.name || 'badge'; img.title = badge.name || ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+        badgeWrap.appendChild(img);
+      }
+      body.appendChild(badgeWrap);
+    }
+    const name = document.createElement('span'); name.className = 'author';
+    name.textContent = safeText(author.display_name || author.name || 'Chat');
+    if (typeof author.colour === 'string' && /^#[0-9a-fA-F]{6}$/.test(author.colour)) name.style.color = author.colour;
+    body.appendChild(name);
+    if (entry.messageType !== 'text_message' && entry.messageType !== 'text') {
+      const tag = document.createElement('span'); tag.className = 'event-tag'; tag.textContent = entry.messageType;
+      body.appendChild(tag);
+    }
+    const text = document.createElement('span'); text.className = 'message-text';
+    appendEmoteAwareText(text, entry);
+    body.appendChild(text);
+    row.appendChild(body);
+    return row;
+  }
+  function updateChatReadouts(upper, visibleCount, displayTime, firstEligibleIndex) {
+    const eligibleUpper = Math.max(0, upper - firstEligibleIndex);
+    const eligibleTotal = Math.max(0, entries.length - firstEligibleIndex);
+    $('chatPosition').textContent = `${eligibleUpper.toLocaleString('en-US')} / ${eligibleTotal.toLocaleString('en-US')} events up to this point`;
+    $('chatStatus').textContent = `Video ${formatClock(displayTime)} · ${visibleCount} shown`;
+  }
+  function chatEntryMatchesQuery(entry, query) {
+    if (!query) return true;
+    return (entry.message + ' ' + safeText(entry.author?.display_name) + ' ' + safeText(entry.author?.name))
+      .toLocaleLowerCase().includes(query);
+  }
+  function renderChat(force = false, timeOverride = null) {
+    const list = $('chatList');
+    const displayTime = Number.isFinite(timeOverride)
+      ? timeOverride
+      : (pendingSeekTarget !== null ? pendingSeekTarget : video.currentTime);
+    const safeTime = Number.isFinite(displayTime) ? displayTime : 0;
+    const firstEligibleIndex = videoStartMs !== null ? firstEntryAtVideoStart() : entries.length;
+    const upper = entries.length && videoStartMs !== null
+      ? upperBoundVideoTime(safeTime, firstEligibleIndex)
+      : firstEligibleIndex;
+    const count = Number($('visibleCount').value) || 100;
+    const start = Math.max(firstEligibleIndex, upper - count);
+    const query = $('search').value.trim().toLocaleLowerCase();
+    const canIncrement = !force && lastRenderedIndex >= 0 && upper >= lastRenderedIndex &&
+      start >= lastRenderStartIndex && query === lastRenderQuery && count === lastRenderCount;
+
+    if (!force && upper === lastRenderedIndex && start === lastRenderStartIndex &&
+        query === lastRenderQuery && count === lastRenderCount) {
+      updateChatReadouts(upper, lastVisibleChatCount, safeTime, firstEligibleIndex);
+      updateChatLatestButton();
+      return;
+    }
+
+    let visibleCount = 0;
+    if (canIncrement) {
+      visibleCount = lastVisibleChatCount;
+      const obsoleteRows = [];
+      for (let row = list.firstElementChild; row?.classList.contains('chat-message') &&
+          Number(row.dataset.entryIndex) < start; row = row.nextElementSibling) {
+        obsoleteRows.push(row);
+      }
+      const anchor = obsoleteRows.length ? obsoleteRows[obsoleteRows.length - 1].nextElementSibling : null;
+      const anchorTopBefore = userScrolled && anchor?.classList.contains('chat-message')
+        ? anchor.getBoundingClientRect().top : null;
+      for (const row of obsoleteRows) row.remove();
+      visibleCount = Math.max(0, visibleCount - obsoleteRows.length);
+      if (userScrolled && anchorTopBefore !== null && anchor?.isConnected) {
+        const anchorTopAfter = anchor.getBoundingClientRect().top;
+        list.scrollTop = Math.max(0, list.scrollTop + anchorTopAfter - anchorTopBefore);
+      }
+
+      const placeholder = list.querySelector('.empty-chat');
+      if (placeholder) placeholder.remove();
+      for (let i = Math.max(lastRenderedIndex, start); i < upper; i++) {
+        const entry = entries[i];
+        if (!entry || !chatEntryMatchesQuery(entry, query)) continue;
+        const row = makeChatRow(entry);
+        row.dataset.entryIndex = String(i);
+        list.appendChild(row);
+        visibleCount++;
+      }
+      if (visibleCount === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-chat';
+        empty.textContent = query ? 'No matching messages in this section.' : 'No chat messages in this section.';
+        list.replaceChildren(empty);
+      }
+    } else {
+      const fragment = document.createDocumentFragment();
+      for (let i = start; i < upper; i++) {
+        const entry = entries[i];
+        if (!entry || !chatEntryMatchesQuery(entry, query)) continue;
+        const row = makeChatRow(entry);
+        row.dataset.entryIndex = String(i);
+        fragment.appendChild(row);
+        visibleCount++;
+      }
+      if (visibleCount === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-chat';
+        empty.textContent = query ? 'No matching messages in this section.' : 'No chat messages in this section.';
+        fragment.appendChild(empty);
+      }
+      list.replaceChildren(fragment);
+    }
+
+    lastRenderedIndex = upper;
+    lastRenderStartIndex = start;
+    lastRenderQuery = query;
+    lastRenderCount = count;
+    lastVisibleChatCount = visibleCount;
+    if (!userScrolled) list.scrollTop = list.scrollHeight;
+    updateChatLatestButton();
+    updateChatReadouts(upper, visibleCount, safeTime, firstEligibleIndex);
+  }
+  function cancelScheduledChatRender() {
+    if (chatRenderTimer !== null) window.clearTimeout(chatRenderTimer);
+    if (chatRenderFrame) cancelAnimationFrame(chatRenderFrame);
+    chatRenderTimer = null;
+    chatRenderFrame = 0;
+    pendingChatRenderForce = false;
+    pendingChatRenderTime = null;
+  }
+  function scheduleChatRender(force = false, timeOverride = null, minIntervalMs = 0) {
+    if (scrubActive && !force) {
+      if (Number.isFinite(timeOverride)) pendingChatRenderTime = timeOverride;
+      return;
+    }
+    pendingChatRenderForce = pendingChatRenderForce || force;
+    if (Number.isFinite(timeOverride)) pendingChatRenderTime = timeOverride;
+    if (chatRenderFrame || chatRenderTimer !== null) return;
+
+    const elapsed = performance.now() - lastChatRenderAt;
+    const delay = Math.max(0, minIntervalMs - elapsed);
+    const scheduleFrame = () => {
+      chatRenderTimer = null;
+      if (chatRenderFrame) return;
+      chatRenderFrame = requestAnimationFrame(() => {
+        chatRenderFrame = 0;
+        const forceNow = pendingChatRenderForce;
+        const timeNow = pendingChatRenderTime;
+        pendingChatRenderForce = false;
+        pendingChatRenderTime = null;
+        lastChatRenderAt = performance.now();
+        renderChat(forceNow, timeNow);
+      });
+    };
+    if (delay > 0) chatRenderTimer = window.setTimeout(scheduleFrame, delay);
+    else scheduleFrame();
+  }
+  function stopLivePolling() {
+    liveChatPollingEnabled = false;
+    if (liveChatTimer) window.clearTimeout(liveChatTimer);
+    if (liveStateTimer) window.clearInterval(liveStateTimer);
+    liveChatTimer = null;
+    liveStateTimer = null;
+  }
+  function destroyLiveHls() {
+    if (liveHls) {
+      try { liveHls.destroy(); } catch {}
+      liveHls = null;
+    }
+  }
+  async function attachLiveHls(sourceUrl) {
+    if (window.__SAM_NATIVE_MODE) {
+      // libmpv owns the primary live playback. HLS.js remains available only
+      // for the independent YouTube-style thumbnail preview decoder.
+      video.src = sourceUrl;
+      video.load();
+      video.play().catch(() => {
+        $('videoInfo').textContent = 'Live DVR is ready. Press Play to start watching.';
+      });
+      return;
+    }
+    if (!window.Hls || !window.Hls.isSupported()) {
+      throw new Error('This browser does not support HLS.js/MSE. Open the manager in a current version of Chrome.');
+    }
+    destroyLiveHls();
+    liveHls = new window.Hls({
+      enableWorker: true,
+      lowLatencyMode: false,
+      liveDurationInfinity: false,
+      liveSyncDurationCount: 3,
+      // Keep Hls.js default liveMaxLatencyDurationCount=Infinity so it does not
+      // force a viewer back to live while they intentionally rewind the DVR.
+      maxBufferLength: 90,
+      maxMaxBufferLength: 600,
+      backBufferLength: 1800,
+      maxBufferHole: 0.5,
+      startPosition: -1,
+      startFragPrefetch: true
+    });
+    liveHls.on(window.Hls.Events.ERROR, (_event, data) => {
+      if (!data || !data.fatal) return;
+      const detail = data.details || data.type || 'unknown';
+      $('videoInfo').textContent = `Live DVR: HLS error (${detail})`;
+      if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+        try { liveHls.startLoad(); } catch {}
+      } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
+        try { liveHls.recoverMediaError(); } catch {}
+      }
+    });
+    liveHls.on(window.Hls.Events.LEVEL_UPDATED, () => updateSeekControls());
+    liveHls.on(window.Hls.Events.FRAG_BUFFERED, () => updateSeekControls());
+    liveHls.attachMedia(video);
+    liveHls.loadSource(sourceUrl);
+    await new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (ok, error) => {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timeout);
+        liveHls.off(window.Hls.Events.MANIFEST_PARSED, onParsed);
+        liveHls.off(window.Hls.Events.ERROR, onError);
+        ok ? resolve() : reject(error || new Error('Failed to load the live HLS manifest.'));
+      };
+      const onParsed = () => finish(true);
+      const onError = (_event, data) => { if (data?.fatal) finish(false, new Error(`HLS: ${data.details || data.type}`)); };
+      const timeout = window.setTimeout(() => finish(false, new Error('Timed out while loading the live HLS manifest.')), 25000);
+      liveHls.on(window.Hls.Events.MANIFEST_PARSED, onParsed);
+      liveHls.on(window.Hls.Events.ERROR, onError);
+    });
+    video.play().catch(() => {
+      $('videoInfo').textContent = 'Live DVR is ready. Press Play to start watching.';
+    });
+  }
+  let liveChatPollPromise = null;
+  async function pollLiveChat(drainAll = false) {
+    if (!liveMode || !liveChatUrl || !liveChatPollingEnabled) return false;
+    // A state transition or another caller may request a poll while one is active.
+    // Reuse the same promise instead of issuing overlapping requests at one offset.
+    if (liveChatPollPromise) return liveChatPollPromise;
+
+    const pollPromise = (async () => {
+      let backlogRemains = false;
+      try {
+        // Drain several full chunks immediately when the collector has built a backlog.
+        // Stop if the byte offset did not advance (for example, an incomplete JSONL line).
+        const maxChunks = drainAll ? 64 : 4;
+        for (let chunkIndex = 0; chunkIndex < maxChunks && liveMode && liveChatPollingEnabled; chunkIndex++) {
+          const requestedOffset = liveChatOffset;
+          const response = await fetch(liveChatUrl + '&offset=' + encodeURIComponent(requestedOffset), {cache:'no-store'});
+          if (!response.ok) break;
+          const payload = await response.json();
+          const text = String(payload.data || '');
+          const nextOffset = Number(payload.offset);
+          if (Number.isFinite(nextOffset)) liveChatOffset = Math.max(liveChatOffset, nextOffset);
+
+          if (text) {
+            const lines = text.split(/\r?\n/);
+            const newEntries = [];
+            for (let i = 0; i < lines.length; i++) {
+              const line = lines[i].trim();
+              if (!line) continue;
+              try {
+                const item = JSON.parse(line);
+                const entry = normalizeEntry(item, `live-${requestedOffset}-${i}`);
+                if (entry) newEntries.push(entry);
+              } catch {}
+            }
+            if (newEntries.length) {
+              newEntries.sort((a,b) => a.timestampMs - b.timestampMs);
+              const canAppend = !entries.length || newEntries[0].timestampMs >= entries[entries.length - 1].timestampMs;
+              entries.push(...newEntries);
+              if (!canAppend) entries.sort((a,b) => a.timestampMs - b.timestampMs);
+              $('messageCount').textContent = `${entries.length.toLocaleString('en-US')} events`;
+              if (canAppend) renderChat(false);
+              else {
+                lastRenderedIndex = -1;
+                renderChat(true);
+              }
+            }
+          }
+
+          const offsetAdvanced = liveChatOffset > requestedOffset;
+          backlogRemains = Boolean(payload.has_more && offsetAdvanced);
+          if (!backlogRemains) break;
+        }
+      } catch {}
+      return backlogRemains;
+    })();
+
+    liveChatPollPromise = pollPromise;
+    let backlogRemains = false;
+    try { backlogRemains = await pollPromise; }
+    finally {
+      liveChatPollPromise = null;
+      if (liveMode && liveChatPollingEnabled && !liveTransitioning) {
+        // Faster follow-up when there are more complete lines to consume, otherwise
+        // poll at a steady sub-second cadence without overlapping network requests.
+        liveChatTimer = window.setTimeout(pollLiveChat, backlogRemains ? 100 : 650);
+      }
+    }
+  }
+  async function pollLiveState() {
+    if (!liveMode || !liveStateUrl || liveTransitioning) return;
+    try {
+      const response = await fetch(liveStateUrl, {cache:'no-store'});
+      if (!response.ok) return;
+      const state = await response.json();
+      if (window.__SAM_NATIVE_MODE && window.samNative && Number.isFinite(Number(state.elapsed_seconds))) {
+        window.samNative.setLiveDuration(Number(state.elapsed_seconds));
+      }
+      if (state.completed && state.mp4_available) {
+        liveTransitioning = true;
+        // Drain all remaining complete JSONL lines after the chat collector has closed.
+        let chatBacklogRemains = await pollLiveChat(true);
+        while (chatBacklogRemains && liveMode && liveChatPollingEnabled) {
+          chatBacklogRemains = await pollLiveChat(true);
+        }
+        const resumeTime = Number(video.currentTime) || 0;
+        const wasPlaying = !video.paused;
+        stopLivePolling();
+        destroyLiveHls();
+        liveMode = false;
+        const finalUrl = window.__KICK_LIVE_MP4_URL;
+        if (finalUrl) {
+          video.src = finalUrl;
+          video.addEventListener('loadedmetadata', () => {
+            try { video.currentTime = Math.min(resumeTime, Math.max(0, video.duration - 0.1)); } catch {}
+            if (wasPlaying) video.play().catch(() => {});
+            updateSeekControls();
+          }, {once:true});
+          video.load();
+          videoObjectUrl = finalUrl;
+          $('videoInfo').textContent = 'Recording finished · MP4';
+          $('sessionInfo').textContent += ' · recording finished';
+        }
+      } else if (state.completed && !state.mp4_available) {
+        // If automatic MP4 remux is disabled, leave the ended HLS DVR available as a VOD.
+        stopLivePolling();
+        $('videoInfo').textContent = 'Recording finished · TS';
+      } else if (state.stopping) {
+        $('videoInfo').textContent = 'Recording is stopping · DVR is available';
+      }
+    } catch {}
+  }
+  function startLivePolling() {
+    stopLivePolling();
+    liveChatPollingEnabled = true;
+    liveChatTimer = null;
+    liveStateTimer = window.setInterval(pollLiveState, 1200);
+    void pollLiveChat();
+    pollLiveState();
+  }
+  let archiveResumeKey = null;
+  let archiveVolumeKey = null;
+  let lastResumeSaveAt = 0;
+  function makeArchiveResumeKey(metadata, videoFile) {
+    const channel = String(metadata?.channel || metadata?.streamer || 'archive').trim().toLocaleLowerCase();
+    const folder = String(metadata?.folder_name || videoFile?.name || '').trim().toLocaleLowerCase();
+    const anchor = String(metadata?.video?.first_bytes_observed_utc || metadata?.capture_started_utc || '');
+    return `stream-archive-manager:resume:${encodeURIComponent(channel)}:${encodeURIComponent(folder)}:${encodeURIComponent(anchor)}`;
+  }
+  function saveArchiveVolume() {
+    if (!archiveVolumeKey || liveMode) return;
+    try {
+      localStorage.setItem(archiveVolumeKey, JSON.stringify({
+        volume: Math.max(0, Math.min(1, Number(video.volume) || 0)),
+        muted: !!video.muted,
+        rememberedVolume: Math.max(0, Math.min(1, Number(rememberedVolume) || 0))
+      }));
+    } catch {}
+  }
+  function restoreArchiveVolume(resumeKey) {
+    archiveVolumeKey = `${resumeKey}:volume`;
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(archiveVolumeKey) || 'null'); } catch { saved = null; }
+    if (saved && Number.isFinite(Number(saved.volume))) {
+      video.volume = Math.max(0, Math.min(1, Number(saved.volume)));
+      video.muted = !!saved.muted;
+      rememberedVolume = Math.max(0, Math.min(1, Number(saved.rememberedVolume ?? (video.volume || 0.6))));
+    }
+    updateVolumeControls();
+  }
+  function saveArchiveResume(force = false) {
+    if (!archiveResumeKey || liveMode || !Number.isFinite(video.currentTime)) return;
+    const now = performance.now();
+    if (!force && now - lastResumeSaveAt < 1800) return;
+    lastResumeSaveAt = now;
+    try {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      const position = Math.max(0, Math.min(video.currentTime, duration > 0 ? duration : video.currentTime));
+      localStorage.setItem(archiveResumeKey, JSON.stringify({ position, duration, savedAt: Date.now() }));
+    } catch {}
+  }
+  function restoreArchiveResume(key) {
+    archiveResumeKey = key;
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch { saved = null; }
+    const position = Number(saved?.position);
+    if (!Number.isFinite(position) || position < 1) return;
+    const apply = () => {
+      if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+      // Do not restore a position at or beyond the end, and tolerate minor remux duration differences.
+      if (position >= video.duration - 1) return;
+      try {
+        video.currentTime = Math.max(0, Math.min(position, video.duration - 0.5));
+        pendingSeekTarget = video.currentTime;
+        updateSeekControls();
+        scheduleChatRender(true, video.currentTime, 0);
+      } catch {}
+    };
+    if (video.readyState >= 1) apply();
+    else video.addEventListener('loadedmetadata', apply, { once:true });
+  }
+  video.addEventListener('timeupdate', () => saveArchiveResume(false));
+  video.addEventListener('pause', () => saveArchiveResume(true));
+  video.addEventListener('seeked', () => saveArchiveResume(true));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { saveArchiveResume(true); saveArchiveVolume(); } });
+  window.addEventListener('pagehide', () => { saveArchiveResume(true); saveArchiveVolume(); });
+  async function loadArchive() {
+    const videoFile = $('videoFile').files[0];
+    const chatFile = $('chatFile').files[0];
+    const metadataFile = $('metadataFile').files[0];
+    const requestedLiveMode = !!window.__KICK_LIVE_MODE;
+    const useRemoteArchive = !requestedLiveMode && !!window.__KICK_REMOTE_VIDEO_URL && !!videoFile && videoFile.size === 0;
+    if ((!videoFile && !requestedLiveMode) || !chatFile || !metadataFile) {
+      setStatus('Select an MP4 video, chat.jsonl and metadata.json.', 'error'); return;
+    }
+    $('loadBtn').disabled = true;
+    setStatus('Reading metadata and chat…');
+    try {
+      const metadata = JSON.parse(await metadataFile.text());
+      const resumeKey = makeArchiveResumeKey(metadata, videoFile);
+      const anchor = metadata?.video?.first_bytes_observed_utc || metadata?.capture_started_utc;
+      videoStartMs = timestampToMs(anchor);
+      if (videoStartMs === null) throw new Error('A valid video start time was not found in metadata.json.');
+      const rawChat = await chatFile.text();
+      const lines = rawChat.split(/\r?\n/);
+      const parsed = [];
+      let badLines = 0;
+      chatAuthorColors.clear();
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        try {
+          const item = JSON.parse(line);
+          const entry = normalizeEntry(item, i + 1);
+          if (entry) parsed.push(entry); else badLines++;
+        } catch { badLines++; }
+      }
+      parsed.sort((a,b) => a.timestampMs - b.timestampMs);
+      if (!parsed.length && !requestedLiveMode) {
+        const nonEmptyLines = lines.filter(line => line.trim()).length;
+        const details = rawChat.length
+          ? ` Non-empty lines: ${nonEmptyLines}; lines with JSON/timestamp errors: ${badLines}.`
+          : ' File is empty.';
+        throw new Error('No events with recognizable timestamps were found in JSONL.' + details + ' For W.TV, check wtv-chat-capture.log and verify that chat.jsonl contains messages.');
+      }
+      cancelScheduledChatRender();
+      entries = parsed;
+      $('offset').value = '0';
+      updateOffsetLabel();
+      disposeThumbnailVideo();
+      if (videoObjectUrl && videoObjectUrl.startsWith('blob:')) URL.revokeObjectURL(videoObjectUrl);
+      if (requestedLiveMode) {
+        archiveResumeKey = null;
+        archiveVolumeKey = null;
+        liveMode = true;
+        liveChatOffset = Number(window.__KICK_LIVE_CHAT_OFFSET || chatFile.size || 0);
+        liveChatUrl = String(window.__KICK_LIVE_CHAT_URL || '');
+        liveStateUrl = String(window.__KICK_LIVE_STATE_URL || '');
+        liveManifestUrl = String(window.__KICK_LIVE_HLS_URL || '');
+        liveThumbnailUrl = String(window.__KICK_LIVE_THUMBNAIL_URL || '');
+        livePreviewHasFrame = false;
+        if (liveThumbnailUrl) console.info('[SAM] Live DVR preview uses server-side cached HLS-segment thumbnails.');
+        videoObjectUrl = null;
+        video.removeAttribute('src');
+        video.load();
+        $('videoInfo').textContent = 'LIVE DVR · loading recorded segments…';
+        $('timeInfo').textContent = 'LIVE DVR';
+        await attachLiveHls(liveManifestUrl);
+        startLivePolling();
+      } else {
+        liveMode = false;
+        liveThumbnailUrl = '';
+        livePreviewHasFrame = false;
+        stopLivePolling();
+        destroyLiveHls();
+        videoObjectUrl = useRemoteArchive ? window.__KICK_REMOTE_VIDEO_URL : URL.createObjectURL(videoFile);
+        video.src = videoObjectUrl;
+        $('videoInfo').textContent = `${videoFile.name} · ${(videoFile.size / 1024 / 1024).toFixed(1)} MiB`;
+        restoreArchiveResume(resumeKey);
+        restoreArchiveVolume(resumeKey);
+        if (useRemoteArchive && window.__KICK_REMOTE_STORYBOARD_URL && window.__KICK_REMOTE_STORYBOARD_KEY) {
+          startRemoteStoryboard(window.__KICK_REMOTE_STORYBOARD_URL);
+        } else {
+          window.__KICK_REMOTE_VIDEO_URL = '';
+          window.__KICK_REMOTE_STORYBOARD_URL = '';
+          window.__KICK_REMOTE_STORYBOARD_KEY = '';
+        }
+      }
+      $('messageCount').textContent = `${entries.length.toLocaleString('en-US')} events`;
+      const anchorDate = new Date(videoStartMs).toLocaleString('en-US');
+      $('syncInfo').textContent = `Initial timeline anchor: ${anchorDate}. Source: ${metadata?.video?.first_bytes_observed_utc ? 'first_bytes_observed_utc (time when the first bytes were detected, not the exact first-frame timestamp)' : 'capture_started_utc'}. Messages before the video start are hidden automatically.`;
+      const channelName = safeText(metadata?.channel || metadata?.streamer || 'Kick');
+      const folderName = safeText(metadata?.folder_name || videoFile.name);
+      $('sessionInfo').textContent = `${channelName} · ${folderName}`;
+      $('workspace').style.display = 'flex';
+      $('loader').style.display = 'none';
+      $('syncBox').classList.remove('open');
+      $('syncToggle').setAttribute('aria-expanded', 'false');
+      $('backToWorkspace').hidden = true;
+      restoreChatWidth();
+      lastRenderedIndex = -1;
+      lastRenderStartIndex = -1;
+      lastRenderQuery = '';
+      lastRenderCount = 0;
+      lastVisibleChatCount = 0;
+      userScrolled = false;
+      updateChatLatestButton();
+      setStatus(`Loaded ${entries.length} events${badLines ? `; lines skipped: ${badLines}` : ''}.`, 'ok');
+      renderChat(true);
+    } catch (error) {
+      setStatus(error?.message || String(error), 'error');
+    } finally {
+      $('loadBtn').disabled = false;
+    }
+  }
+  $('loadBtn').addEventListener('click', loadArchive);
+  $('openAnotherArchive').addEventListener('click', () => {
+    stopLivePolling();
+    destroyLiveHls();
+    liveMode = false;
+    window.__KICK_LIVE_MODE = false;
+    for (const id of ['videoFile', 'chatFile', 'metadataFile']) $(id).value = '';
+    updateFileName('videoFile', 'videoFileName');
+    updateFileName('chatFile', 'chatFileName');
+    updateFileName('metadataFile', 'metadataFileName');
+    $('loader').style.display = 'flex';
+    $('workspace').style.display = 'none';
+    $('backToWorkspace').hidden = entries.length === 0 || !videoObjectUrl;
+    setStatus(entries.length ? 'Select the three files for another recording. The current archive remains available until the new one opens.' : 'Select the video, chat and metadata from the same stream.');
+  });
+  $('backToWorkspace').addEventListener('click', () => {
+    if (!videoObjectUrl || !entries.length) return;
+    $('loader').style.display = 'none';
+    $('workspace').style.display = 'flex';
+  });
+  function toggleSyncPanel(force) {
+    const distanceFromBottom = chatListElement.scrollHeight - chatListElement.scrollTop - chatListElement.clientHeight;
+    const wasAtLatest = distanceFromBottom <= CHAT_FOLLOW_BOTTOM_THRESHOLD_PX;
+    const open = typeof force === 'boolean' ? force : !$('syncBox').classList.contains('open');
+    $('syncBox').classList.toggle('open', open);
+    $('syncToggle').setAttribute('aria-expanded', String(open));
+    if (wasAtLatest) requestAnimationFrame(() => {
+      chatListElement.scrollTop = chatListElement.scrollHeight;
+      userScrolled = false;
+      updateChatLatestButton();
+    });
+  }
+  $('syncToggle').addEventListener('click', () => toggleSyncPanel());
+  $('syncClose').addEventListener('click', () => toggleSyncPanel(false));
+  let chatFontSize = 15;
+  $('chatList').style.setProperty('--chat-font-size', `${chatFontSize}px`);
+  $('chatFontSize').addEventListener('input', () => {
+    chatFontSize = Number($('chatFontSize').value);
+    $('chatList').style.setProperty('--chat-font-size', `${chatFontSize}px`);
+    $('chatFontValue').value = String(chatFontSize);
+    $('chatFontValue').textContent = String(chatFontSize);
+    $('chatFontSize').title = `Chat font size: ${chatFontSize} px`;
+    $('chatFontSize').setAttribute('aria-valuetext', `${chatFontSize} pixels`);
+  });
+  $('searchToggle').addEventListener('click', () => {
+    const opened = $('chatTools').classList.toggle('open');
+    if (opened) $('search').focus();
+    else { $('search').value = ''; lastRenderedIndex = -1; renderChat(true); }
+  });
+  document.addEventListener('keydown', (event) => {
+    const tag = event.target?.tagName;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || event.target?.isContentEditable) return;
+    if (!event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      toggleSyncPanel();
+    }
+    if (event.key === 'Escape') {
+      toggleSyncPanel(false);
+      $('chatTools').classList.remove('open');
+    }
+  });
+  function updateOffsetFromSlider() {
+    updateOffsetLabel();
+    $('offset').setAttribute('aria-valuetext', `${signedSeconds(Number($('offset').value) || 0)}; positive moves chat forward`);
+    lastRenderedIndex = -1;
+    renderChat(true);
+  }
+  $('offset').addEventListener('input', updateOffsetFromSlider);
+  $('offsetReset').addEventListener('click', () => {
+    $('offset').value = '0';
+    updateOffsetLabel();
+    $('offset').setAttribute('aria-valuetext', '0.00 sec');
+    lastRenderedIndex = -1;
+    renderChat(true);
+  });
+  $('visibleCount').addEventListener('change', () => { lastRenderedIndex = -1; renderChat(true); });
+  $('search').addEventListener('input', () => { lastRenderedIndex = -1; renderChat(true); });
+  $('jumpBottom').addEventListener('click', jumpToLatestMessages);
+  let keyboardSeekCommitTimer = null;
+  let keyboardSeekTarget = null;
+  let lastKeyboardSeekCommitAt = -Infinity;
+  let lastKeyboardFastSeekAt = -Infinity;
+  const KEYBOARD_SEEK_FRAME_INTERVAL_MS = 280;
+  const KEYBOARD_FAST_FRAME_HOLD_MS = 55;
+  function commitKeyboardSeek() {
+    window.clearTimeout(keyboardSeekCommitTimer);
+    keyboardSeekCommitTimer = null;
+    if (keyboardSeekTarget === null) return;
+    // Do not cancel/restart an active decoder seek on every repeated key event.
+    // Keep only the newest target and commit it as soon as the current seek ends.
+    if (video.seeking) return;
+    if (window.__SAM_NATIVE_MODE && Number.isFinite(lastKeyboardFastSeekAt)) {
+      const remaining = KEYBOARD_FAST_FRAME_HOLD_MS - (performance.now() - lastKeyboardFastSeekAt);
+      if (remaining > 0) {
+        keyboardSeekCommitTimer = window.setTimeout(() => {
+          keyboardSeekCommitTimer = null;
+          commitKeyboardSeek();
+        }, remaining);
+        return;
+      }
+    }
+    const target = keyboardSeekTarget;
+    keyboardSeekTarget = null;
+    pendingSeekTarget = target;
+    try {
+      if (Math.abs((Number(video.currentTime) || 0) - target) > 0.04) video.currentTime = target;
+      lastKeyboardSeekCommitAt = performance.now();
+    } catch { pendingSeekTarget = null; }
+  }
+  function scheduleKeyboardSeekCommit() {
+    if (keyboardSeekCommitTimer !== null) return;
+    const elapsed = performance.now() - lastKeyboardSeekCommitAt;
+    const wait = Math.max(0, KEYBOARD_SEEK_FRAME_INTERVAL_MS - elapsed);
+    if (wait <= 0) {
+      commitKeyboardSeek();
+      return;
+    }
+    keyboardSeekCommitTimer = window.setTimeout(commitKeyboardSeek, wait);
+  }
+  function seekByOffset(offset, showCapsule = true, coalesceKeyboard = false) {
+    if (!coalesceKeyboard && keyboardSeekTarget !== null) commitKeyboardSeek();
+    const bounds = mediaTimelineBounds();
+    if (bounds.duration <= 0) return;
+    const previous = keyboardSeekTarget !== null
+      ? keyboardSeekTarget
+      : (pendingSeekTarget !== null ? pendingSeekTarget : (Number(video.currentTime) || bounds.start));
+    const target = Math.max(bounds.start, Math.min(bounds.end, previous + offset));
+    const actualDelta = target - previous;
+    if (Math.abs(actualDelta) < 0.001) return;
+    pendingSeekTarget = target;
+    if (coalesceKeyboard) {
+      keyboardSeekTarget = target;
+      if (window.__SAM_NATIVE_MODE && typeof video.fastSeek === 'function') {
+        // Show an approximate native frame immediately; the final precise seek
+        // is committed after the short keyframe frame has had time to render.
+        video.fastSeek(target);
+        lastKeyboardFastSeekAt = performance.now();
+      }
+      scheduleKeyboardSeekCommit();
+    } else {
+      try { video.currentTime = target; } catch { pendingSeekTarget = null; return; }
+    }
+    if (showCapsule) {
+      seekRow.classList.remove('keyboard-seeking');
+      videoControls.classList.remove('keyboard-seeking');
+      // The playhead and played rail update first; the capsule entrance is staged afterward.
+    } else {
+      // A keyboard seek may happen after the transport has faded out. Reveal it
+      // first; otherwise the capsule's width animation finishes while invisible.
+      revealVideoControls();
+      hideTimelinePreview();
+      window.clearTimeout(volumePopupTimer);
+      videoPanel.classList.remove('volume-popup-visible');
+      seekRow.classList.remove('keyboard-seeking');
+      videoControls.classList.remove('keyboard-seeking');
+      videoControls.classList.add('keyboard-seeking');
+      window.clearTimeout(controlsIdleTimer);
+      // Keep auxiliary controls hidden until the user moves or presses the mouse.
+    }
+    updateSeekControls();
+    if (coalesceKeyboard) hideSeekFrameOverlay();
+    showSeekFeedback(actualDelta);
+    scheduleChatRender(false, target, 180);
+  }
+  $('back10').addEventListener('click', () => seekByOffset(-10));
+  $('forward10').addEventListener('click', () => seekByOffset(10));
+  $('back60').addEventListener('click', () => seekByOffset(-60));
+  $('forward60').addEventListener('click', () => seekByOffset(60));
+  video.addEventListener('timeupdate', () => {
+    const bounds = mediaTimelineBounds();
+    $('timeInfo').textContent = `${formatPlayerClock(Math.max(0, video.currentTime - bounds.start))} / ${formatPlayerClock(bounds.duration)}`;
+    updateSeekControls();
+    scheduleChatRender(false, null, scrubActive ? 90 : 0);
+  });
+  for (const event of ['seeked','loadedmetadata','play','pause']) video.addEventListener(event, () => {
+    if (event === 'loadedmetadata') pendingSeekTarget = null;
+    if (event === 'seeked' && !scrubActive && keyboardSeekTarget === null && !video.seeking && pendingSeekTarget !== null && Math.abs((Number(video.currentTime) || 0) - pendingSeekTarget) <= 0.4) pendingSeekTarget = null;
+    scheduleChatRender(event === 'loadedmetadata', null, scrubActive ? 90 : 0);
+    updatePlaybackButton(); updateSeekControls();
+  });
+  document.addEventListener('keydown', (event) => {
+    const tag = event.target?.tagName;
+    const isTypingField = ['TEXTAREA', 'SELECT'].includes(tag) || (tag === 'INPUT' && !['seekBar', 'volumeBar'].includes(event.target?.id)) || event.target?.isContentEditable;
+    if (event.code === 'Space') {
+      if (isTypingField) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (!event.repeat) togglePlayback();
+      return;
+    }
+    if (isTypingField) return;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      seekByOffset(-5, false, true);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      seekByOffset(5, false, true);
+    } else if (event.key.toLowerCase() === 'j') {
+      event.preventDefault();
+      seekByOffset(-10, false, true);
+    } else if (event.key.toLowerCase() === 'l') {
+      event.preventDefault();
+      seekByOffset(10, false, true);
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      showVolumePopup();
+      scheduleHideVolumePopup(VOLUME_FEEDBACK_HOLD_MS);
+      const step = event.key === 'ArrowUp' ? 0.05 : -0.05;
+      const previous = video.muted ? 0 : video.volume;
+      const next = Math.max(0, Math.min(1, previous + step));
+      video.volume = next;
+      if (next !== previous) {
+        if (!event.repeat) triggerVolumePercentBurst();
+        holdVolumeStepHint(step > 0 ? 'plus' : 'minus');
+      }
+      video.muted = next <= 0.001;
+      if (next > 0.001) rememberedVolume = next;
+      updateVolumeControls();
+      } else if (['m', 'ь'].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      showVolumePopup();
+      scheduleHideVolumePopup(VOLUME_FEEDBACK_HOLD_MS);
+      if (video.muted || video.volume <= 0.001) { video.muted = false; video.volume = rememberedVolume || 0.6; }
+      else { rememberedVolume = video.volume; video.muted = true; }
+      updateVolumeControls();
+    } else if (['f', 'a', 'а'].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      toggleFullscreen();
+    }
+  }, true);
+  document.addEventListener('keyup', (event) => {
+    if (['ArrowLeft', 'ArrowRight', 'j', 'J', 'l', 'L'].includes(event.key)) commitKeyboardSeek();
+  }, true);
+  window.addEventListener('blur', commitKeyboardSeek);
+  video.addEventListener('seeked', () => {
+    if (keyboardSeekTarget !== null && !video.seeking) {
+      commitKeyboardSeek();
+      return;
+    }
+  });
+  updatePlaybackButton();
+  updateVolumeControls();
+  updateOffsetLabel();
+  updateSeekControls();
+  revealVideoControls();
+  window.addEventListener('beforeunload', () => { hideSeekFrameOverlay(); saveArchiveVolume(); saveArchiveResume(true); cancelScheduledChatRender(); stopLivePolling(); destroyLiveHls(); disposeThumbnailVideo(); if (videoObjectUrl && videoObjectUrl.startsWith('blob:')) URL.revokeObjectURL(videoObjectUrl); });
+})();
+</script>
+</body>
+</html>
