@@ -78,7 +78,7 @@ from PySide6.QtCore import (  # noqa: E402
     Slot,
     QUrl,
 )
-from PySide6.QtGui import QColor, QOpenGLContext, QSurfaceFormat  # noqa: E402
+from PySide6.QtGui import QColor, QKeySequence, QOpenGLContext, QShortcut, QSurfaceFormat  # noqa: E402
 from PySide6.QtOpenGLWidgets import QOpenGLWidget  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 from PySide6.QtWebChannel import QWebChannel  # noqa: E402
@@ -128,6 +128,7 @@ class MpvVideoWidget(QOpenGLWidget):
         # because the next paint always draws the newest available frame.
         self._render_wake_lock = threading.Lock()
         self._render_wake_pending = False
+        self._render_frozen = False
         self._log_path = ROOT / "mpv-player.log"
         self.renderWake.connect(self._process_render_wake, Qt.ConnectionType.QueuedConnection)
 
@@ -267,7 +268,7 @@ class MpvVideoWidget(QOpenGLWidget):
         # mpv calls this from its render thread. Never touch QWidget here.
         # Do not let a fast decoder flood Qt's GUI event queue with stale paints.
         with self._render_wake_lock:
-            if self._closed or self._render_wake_pending:
+            if self._closed or self._render_frozen or self._render_wake_pending:
                 return
             self._render_wake_pending = True
         try:
@@ -280,6 +281,8 @@ class MpvVideoWidget(QOpenGLWidget):
     def _process_render_wake(self) -> None:
         with self._render_wake_lock:
             self._render_wake_pending = False
+            if self._closed or self._render_frozen:
+                return
         ctx = self._render_context
         if self._closed or ctx is None:
             return
@@ -290,7 +293,25 @@ class MpvVideoWidget(QOpenGLWidget):
         except Exception as exc:
             self._log(f"Render update error: {type(exc).__name__}: {exc}")
 
+    def toggle_render_freeze(self) -> bool:
+        """Diagnostic-only: freeze video output without pausing mpv audio."""
+        with self._render_wake_lock:
+            self._render_frozen = not self._render_frozen
+            frozen = self._render_frozen
+        self._log(
+            "[diagnostic] video rendering frozen; audio continues"
+            if frozen else "[diagnostic] video rendering resumed"
+        )
+        if not frozen:
+            # Request one fresh render after unfreezing; ordinary mpv callbacks
+            # will coalesce with this wake if a frame arrives at the same time.
+            self._on_mpv_render_update()
+        return frozen
+
     def paintGL(self) -> None:  # noqa: N802 - Qt virtual
+        with self._render_wake_lock:
+            if self._render_frozen:
+                return
         functions = self.context().functions()
         functions.glClearColor(0.0, 0.0, 0.0, 1.0)
         functions.glClear(0x00004000)  # GL_COLOR_BUFFER_BIT
@@ -904,6 +925,9 @@ class MpvPlayerWindow(QMainWindow):
         self.web.setPage(self.page)
 
         self.bridge = MpvPlayerBridge(self.video_widget, self)
+        self._render_freeze_shortcut = QShortcut(QKeySequence("F9"), self)
+        self._render_freeze_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._render_freeze_shortcut.activated.connect(self._toggle_video_render_test)
         self.channel = QWebChannel(self.page)
         self.channel.registerObject("samNative", self.bridge)
         self.page.setWebChannel(self.channel)
@@ -936,6 +960,11 @@ class MpvPlayerWindow(QMainWindow):
         self.web.show()
         self.web.raise_()
         self.web.load(QUrl(url))
+
+    def _toggle_video_render_test(self) -> None:
+        frozen = self.video_widget.toggle_render_freeze()
+        suffix = " [F9 TEST: VIDEO FROZEN]" if frozen else ""
+        self.setWindowTitle("Stream Archive Manager Player" + suffix)
 
     def resizeEvent(self, event: Any) -> None:  # noqa: N802
         super().resizeEvent(event)
