@@ -1,3 +1,11 @@
+1.9.8
+- Removed repeated animation resets and DOM cleanup from every timeline-drag frame; the playhead and time label now update locally without redundant writes.
+- Native thumbnail requests are deduplicated before reaching the hidden decoder, preventing repeated seeks for the same pointer bucket. The primary drag frame remains rendered by libmpv.
+- Reduced redundant timeupdate/WebChannel traffic during playback and scrubbing while keeping state transitions (pause, volume, seek) immediate.
+- The volume slider no longer rewrites its own value or persists settings on every pointer move; the final value is saved on release.
+- Fullscreen video bounds are rounded outward from CSS coordinates to avoid a one-pixel uncovered edge at fractional DPI scales.
+- The seek capsule now animates its actual width instead of scaling a rectangle, preserving rounded end caps throughout the animation.
+
 1.9.7
 - Coalesced libmpv render-wake callbacks so the GUI event queue keeps at most one pending frame update instead of accumulating stale redraw events.
 - QOpenGLWidget geometry and stacking are now updated only when its rectangle or visibility actually changes; the periodic WebEngine geometry check no longer restacks the video surface unnecessarily.
