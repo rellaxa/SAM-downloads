@@ -191,13 +191,13 @@
      layout width and never asks the browser to measure the label during a seek. */
   .seek-capsule-shape::before {
     content:""; position:absolute; left:50%; top:50%; display:block;
-    width:100%; height:12px; border:0; border-radius:50%;
+    width:100%; height:12px; border:0; border-radius:999px;
     background:linear-gradient(135deg,#ff5a72 0%,#ff1744 42%,#e6002d 100%);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.34);
     transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.136));
     transform-origin:center;
-    transition:transform .20s cubic-bezier(.22,.8,.2,1),height .20s cubic-bezier(.22,.8,.2,1),
-      border-radius .20s cubic-bezier(.22,.8,.2,1);
+    transition:transform .16s cubic-bezier(.16,1,.3,1),height .16s cubic-bezier(.16,1,.3,1),
+      border-radius .16s cubic-bezier(.16,1,.3,1);
     will-change:transform;
   }
   .seek-capsule-value {
@@ -213,18 +213,18 @@
   }
   .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; transition:none !important; }
   .seek-capsule.feedback.intro .seek-capsule-shape {
-    animation:seekCapsuleIntro .34s cubic-bezier(.22,1,.36,1) both;
+    animation:seekCapsuleIntro .24s cubic-bezier(.16,1,.3,1) both;
   }
   @keyframes seekCapsuleIntro {
-    0% { transform:translate(-50%,-50%) scale(.74); }
-    54% { transform:translate(-50%,-50%) scale(1.045); }
-    78% { transform:translate(-50%,-50%) scale(.985); }
+    0% { transform:translate(-50%,-50%) scale(.82); }
+    58% { transform:translate(-50%,-50%) scale(1.055); }
+    82% { transform:translate(-50%,-50%) scale(.985); }
     100% { transform:translate(-50%,-50%) scale(1); }
   }
   .seek-capsule.feedback.zero .seek-capsule-shape::before { border-radius:50%; }
   .seek-capsule.hiding { opacity:1; }
   .seek-capsule.hiding .seek-capsule-shape::before {
-    height:12px; border-radius:50%;
+    height:12px; border-radius:999px;
     transform:translate(-50%,-50%) scaleX(.136);
   }
   .seek-capsule.hiding .seek-capsule-value { opacity:0; }
@@ -246,7 +246,8 @@
     visibility:hidden !important; pointer-events:none !important;
   }
   .seek-row.pointer-hover .seek-capsule:not(.feedback):not(.hiding) .seek-capsule-shape::before {
-    height:20px; transform:translate(-50%,-50%) scaleX(.227);
+    height:20px; border-radius:999px;
+    transform:translate(-50%,-50%) scaleX(.409);
   }
   #seekBar {
     position:absolute; z-index:5; inset:0; appearance:none; -webkit-appearance:none;
@@ -393,6 +394,14 @@
   .go-live-button .live-label { color:#fff; }
   .video-panel:fullscreen { width:100vw; height:100vh; }
   .video-panel:fullscreen video { width:100%; height:100%; }
+  /* Native libmpv fullscreen stays inside the same Qt/WebEngine composition.
+     Avoid Chromium's separate fullscreen surface covering the sibling QOpenGLWidget. */
+  .video-panel.native-fullscreen {
+    position:fixed !important; inset:0 !important; z-index:9999 !important;
+    width:100vw !important; height:100vh !important;
+    min-width:0 !important; min-height:0 !important; max-height:none !important;
+  }
+  .video-panel.native-fullscreen video { width:100%; height:100%; max-height:none; }
 
   .sync-box {
     display:none; position:static; width:100%; max-height:none; overflow:visible;
@@ -948,14 +957,13 @@
   function updateVolumeControls() {
     const current = video.muted ? 0 : video.volume;
     volumeBar.value = String(current);
-    saveArchiveVolume();
+    scheduleSaveArchiveVolume();
     volumeBar.style.setProperty('--volume', `${current * 100}%`);
-    volumePercent.textContent = `${Math.round(current * 100)}`;
-    // Measure the label with natural width, then animate to that width. One digit stays
-    // a 30px circle; two and three digits extend the capsule horizontally only.
-    volumePercent.style.width = 'max-content';
-    const volumeChipWidth = Math.ceil(volumePercent.getBoundingClientRect().width);
-    volumePercent.style.width = `${Math.max(32, volumeChipWidth)}px`;
+    const volumeLabel = String(Math.round(current * 100));
+    volumePercent.textContent = volumeLabel;
+    // Keep pointer-driven volume changes free of synchronous layout reads.
+    // Approximate digit width is sufficient for this tiny numeric capsule.
+    volumePercent.style.width = `${Math.max(32, 20 + volumeLabel.length * 8)}px`;
     $('muteButton').innerHTML = current <= 0.001 ? MUTED_ICON : VOLUME_ICON;
     $('muteButton').setAttribute('aria-label', current <= 0.001 ? 'Unmute' : 'Mute');
     $('muteButton').title = current <= 0.001 ? 'Unmute' : 'Mute';
@@ -1845,7 +1853,24 @@
     timelineGeometryObserver.observe(seekRow);
     timelineGeometryObserver.observe(videoPanel);
   }
+  function updateFullscreenButton(active) {
+    $('fullscreenButton').title = active ? 'Exit fullscreen' : 'Fullscreen';
+    $('fullscreenButton').setAttribute('aria-label', active ? 'Exit fullscreen' : 'Fullscreen');
+  }
   async function toggleFullscreen() {
+    if (window.__SAM_NATIVE_MODE && window.samNative &&
+        typeof window.samNative.setFullscreen === 'function') {
+      const active = !videoPanel.classList.contains('native-fullscreen');
+      videoPanel.classList.toggle('native-fullscreen', active);
+      window.samNative.setFullscreen(active);
+      updateFullscreenButton(active);
+      revealVideoControls();
+      requestAnimationFrame(() => {
+        refreshAndRescheduleTimelinePreview();
+        scheduleVolumePopupAlignment();
+      });
+      return;
+    }
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await videoPanel.requestFullscreen();
@@ -2093,9 +2118,8 @@
   $('goLiveButton').addEventListener('click', jumpToLiveEdge);
   $('fullscreenButton').addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
-    const active = document.fullscreenElement === videoPanel;
-    $('fullscreenButton').title = active ? 'Exit fullscreen' : 'Fullscreen';
-    $('fullscreenButton').setAttribute('aria-label', active ? 'Exit fullscreen' : 'Fullscreen');
+    const active = document.fullscreenElement === videoPanel || videoPanel.classList.contains('native-fullscreen');
+    updateFullscreenButton(active);
     // Fullscreen temporarily removes the video panel from the grid's normal flow.
     // Re-apply the remembered chat percentage after the browser restores the grid.
     requestAnimationFrame(() => {
@@ -2104,6 +2128,13 @@
     });
     revealVideoControls();
   });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && window.__SAM_NATIVE_MODE && videoPanel.classList.contains('native-fullscreen')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void toggleFullscreen();
+    }
+  }, true);
   video.addEventListener('volumechange', updateVolumeControls);
   video.addEventListener('loadedmetadata', () => { resizeSeekFrameOverlay(); updateSeekControls(); });
   video.addEventListener('durationchange', () => { resizeSeekFrameOverlay(); updateSeekControls(); });
@@ -2831,7 +2862,18 @@
     const anchor = String(metadata?.video?.first_bytes_observed_utc || metadata?.capture_started_utc || '');
     return `stream-archive-manager:resume:${encodeURIComponent(channel)}:${encodeURIComponent(folder)}:${encodeURIComponent(anchor)}`;
   }
+  let archiveVolumeSaveTimer = null;
+  function scheduleSaveArchiveVolume() {
+    if (!archiveVolumeKey || liveMode) return;
+    window.clearTimeout(archiveVolumeSaveTimer);
+    archiveVolumeSaveTimer = window.setTimeout(() => {
+      archiveVolumeSaveTimer = null;
+      saveArchiveVolume();
+    }, 180);
+  }
   function saveArchiveVolume() {
+    window.clearTimeout(archiveVolumeSaveTimer);
+    archiveVolumeSaveTimer = null;
     if (!archiveVolumeKey || liveMode) return;
     try {
       localStorage.setItem(archiveVolumeKey, JSON.stringify({
