@@ -1,3 +1,10 @@
+1.9.7
+- Coalesced libmpv render-wake callbacks so the GUI event queue keeps at most one pending frame update instead of accumulating stale redraw events.
+- QOpenGLWidget geometry and stacking are now updated only when its rectangle or visibility actually changes; the periodic WebEngine geometry check no longer restacks the video surface unnecessarily.
+- Native fullscreen now uses the Qt host window's fullscreen state plus a CSS fullscreen surface inside the same WebEngine view. This keeps the libmpv QOpenGLWidget and transparent HTML overlay in one composition and avoids Chromium's separate fullscreen surface.
+- Removed synchronous DOM measurement and per-input localStorage writes from volume-slider updates. Native volume commands and volumechange notifications are coalesced per frame, and the saved value is persisted after the drag settles.
+- Shortened the seek-capsule entrance animation and refined its rounded ends and horizontal center segment.
+
 1.9.6
 - Fixed libmpv OpenGL surface startup order. In 1.9.5 the WebEngine overlay appeared before QOpenGLWidget initialization, and resizeEvent hid the video widget while videoRect was still empty. Qt therefore never delivered initializeGL() and context() remained invalid.
 - The WebEngine overlay now stays hidden while QOpenGLWidget is exposed and initialized. The HTML UI is shown and loaded only after the OpenGL Render Context is created.
