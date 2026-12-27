@@ -31,7 +31,7 @@ if not defined MPV_READY (
 
 set "QSG_RHI_BACKEND=opengl"
 set "QT_OPENGL=desktop"
-echo Starting Stream Archive Manager 1.9.6 with libmpv...
+echo Starting Stream Archive Manager 1.9.8 with libmpv...
 "%PYTHON%" app.py --mpv
 if errorlevel 1 (
   echo.
