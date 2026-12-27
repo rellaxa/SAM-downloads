@@ -4526,7 +4526,7 @@ def main() -> None:
     print("=" * 64)
     mpv_mode = "--mpv" in sys.argv
     server.mpv_mode = mpv_mode
-    print("Stream Archive Manager 1.9.8")
+    print("Stream Archive Manager 1.9.9")
     print(f"Local dashboard: {url}")
     if mpv_mode:
         print("Playback engine: libmpv (Qt OpenGL Render API)")
