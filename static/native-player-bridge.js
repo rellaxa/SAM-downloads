@@ -40,6 +40,31 @@
           try { entry.wrapped(event); } catch (error) { console.error(error); }
         }
       };
+      let nativeVolumeFrame = 0;
+      let pendingVolumeValue = null;
+      let pendingMutedValue = null;
+      let volumeChangeFrame = 0;
+      function queueNativeVolumeCommand(kind, value) {
+        if (kind === 'volume') pendingVolumeValue = value;
+        else pendingMutedValue = value;
+        if (nativeVolumeFrame) return;
+        nativeVolumeFrame = window.requestAnimationFrame(() => {
+          nativeVolumeFrame = 0;
+          const volume = pendingVolumeValue;
+          const muted = pendingMutedValue;
+          pendingVolumeValue = null;
+          pendingMutedValue = null;
+          if (volume !== null) invoke('setVolume', volume);
+          if (muted !== null) invoke('setMuted', muted);
+        });
+      }
+      function queueVolumeChange() {
+        if (volumeChangeFrame) return;
+        volumeChangeFrame = window.requestAnimationFrame(() => {
+          volumeChangeFrame = 0;
+          dispatch('volumechange');
+        });
+      }
       const readSeekable = () => ({
         get length() { return state.seekable && Number.isFinite(state.duration) && state.duration > 0 ? 1 : 0; },
         start(index) { if (index !== 0 || !state.seekable) throw new DOMException('Invalid TimeRange index', 'IndexSizeError'); return 0; },
@@ -229,14 +254,27 @@
         videoHeight: {get: () => state.fallback ? element.videoHeight : state.videoHeight},
         volume: {get: () => state.fallback ? element.volume : state.volume, set: value => {
           const next = Math.max(0, Math.min(1, Number(value) || 0));
+          if (state.fallback) {
+            if (Math.abs(element.volume - next) < 0.0005) return;
+            element.volume = next;
+            return;
+          }
+          if (Math.abs(state.volume - next) < 0.0005) return;
           state.volume = next;
-          if (state.fallback) element.volume = next; else invoke('setVolume', next);
-          dispatch('volumechange');
+          queueNativeVolumeCommand('volume', next);
+          queueVolumeChange();
         }},
         muted: {get: () => state.fallback ? element.muted : state.muted, set: value => {
-          state.muted = !!value;
-          if (state.fallback) element.muted = state.muted; else invoke('setMuted', state.muted);
-          dispatch('volumechange');
+          const next = !!value;
+          if (state.fallback) {
+            if (element.muted === next) return;
+            element.muted = next;
+            return;
+          }
+          if (state.muted === next) return;
+          state.muted = next;
+          queueNativeVolumeCommand('muted', next);
+          queueVolumeChange();
         }},
         seekable: {get: () => state.fallback ? element.seekable : readSeekable()},
         buffered: {get: () => state.fallback ? element.buffered : readSeekable()}
