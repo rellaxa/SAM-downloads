@@ -4088,7 +4088,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/1.10.0"
+    server_version = "StreamArchiveManager/1.10.1"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4527,7 +4527,7 @@ def main() -> None:
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
     mpv_mode = "--mpv" in sys.argv
     server.mpv_mode = mpv_mode
-    print("Stream Archive Manager 1.10.0")
+    print("Stream Archive Manager 1.10.1")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
@@ -4558,13 +4558,13 @@ def main() -> None:
         if chrome_exe is not None:
             try:
                 subprocess.Popen(
-                    [str(chrome_exe), f"--app={url}"],
+                    [str(chrome_exe), url],
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     close_fds=True,
                 )
-                print(f"Opened Stream Archive Manager in Chrome app window: {chrome_exe}")
+                print(f"Opened Stream Archive Manager in a Chrome browser tab: {chrome_exe}")
             except OSError as exc:
                 print(f"Could not launch Chrome app window: {exc}")
                 print("Opening the local dashboard in the default browser instead.")
