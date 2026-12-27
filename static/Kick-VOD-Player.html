@@ -2165,6 +2165,24 @@
   video.addEventListener('play', updatePlaybackButton);
   video.addEventListener('pause', updatePlaybackButton);
   video.addEventListener('ended', updatePlaybackButton);
+  video.addEventListener('error', () => {
+    const mediaError = video.error;
+    if (!mediaError) return;
+    const reasons = {
+      1: 'Playback was aborted.',
+      2: 'A network error interrupted playback.',
+      3: 'Chromium could not decode the video. The codec may not be supported.',
+      4: 'This Chromium/Windows installation does not support the video format or codec.'
+    };
+    const reason = reasons[mediaError.code] || 'Unknown HTML5 media error.';
+    const detail = mediaError.message ? `${reason} ${mediaError.message}` : reason;
+    $('videoInfo').textContent = `Playback error · ${detail}`;
+    console.error('[SAM] HTML5 video error:', {
+      code: mediaError.code,
+      message: mediaError.message || '',
+      source: video.currentSrc || video.src || ''
+    });
+  });
   let entries = [];
   let videoStartMs = null;
   let videoObjectUrl = null;
