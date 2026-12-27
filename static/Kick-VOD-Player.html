@@ -2004,7 +2004,7 @@
     if (needsIntro) {
       // Let the red played track reach its new position before the capsule grows.
       seekFeedback.classList.remove('feedback', 'intro', 'hiding');
-      seekFeedbackShape.style.removeProperty('--capsule-scale');
+      seekFeedbackShape.style.removeProperty('--capsule-width');
       seekFeedbackIntroPending = true;
     }
     seekFeedbackSum += delta;
