@@ -1,3 +1,8 @@
+1.10.3
+- Fixed the volume bubble transform origin by preserving translateX(-50%) inside its scale keyframes, keeping the animation centered.
+- Explicitly sized the zero-volume bubble to 32×32 px with a circular border radius.
+- Recalculate the seek capsule width for every accumulated skip so it grows smoothly with the displayed value without replaying the entrance animation.
+
 1.10.2
 - The seek capsule and volume percentage bubble now share one entrance animation: quick expansion, a slight overshoot, then a settle at 100%.
 - The volume animation runs when its bubble first appears, not on every value change.
