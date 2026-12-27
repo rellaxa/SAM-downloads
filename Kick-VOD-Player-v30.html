@@ -153,22 +153,24 @@
   }
   .video-panel.cursor-hidden { cursor:none; }
   .video-panel.cursor-hidden * { cursor:none !important; }
-  /* The seek capsule is anchored to the playhead. During keyboard seeking,
-     the timeline moves to YouTube's compact, almost full-width bottom treatment. */
+  /* The playhead position and the expanding capsule shape are separate layers:
+     the outer zero-size anchor moves along the rail, while the inner pill grows
+     symmetrically around that anchor. This prevents the horizontal trailing-edge effect. */
   .seek-row {
     position:relative; left:0; display:block; flex:1 1 194px; min-width:72px; width:auto; height:38px; margin:0 10px;
     cursor:pointer; touch-action:pan-y; user-select:none;
   }
   .seek-track {
-    position:absolute; z-index:1; left:0; right:0; top:50%; height:3px;
+    position:absolute; z-index:1; left:0; right:0; top:50%; height:4px;
     transform:translateY(-50%); overflow:hidden; border-radius:999px;
-    background:rgba(255,255,255,.28); pointer-events:none;
+    background:rgba(255,255,255,.30); pointer-events:none;
     transition:height .16s cubic-bezier(.25,.8,.25,1);
   }
   .seek-played {
     position:absolute; top:0; left:0; height:100%; width:var(--seek-position,0%); z-index:2;
     border-radius:inherit; pointer-events:none;
-    background:#ff1733; box-shadow:none; transition:width .11s linear;
+    background:linear-gradient(to right,#ff0033 0%,#ff0033 80%,#ff2791 100%);
+    box-shadow:none; transition:width .11s linear;
   }
   .seek-row.unified-seek-active .seek-played { transition:width .11s linear; }
   .seek-row.scrubbing .seek-played { transition:none; }
@@ -180,61 +182,62 @@
   }
   .seek-capsule-shape {
     position:absolute; left:0; top:0; display:block;
-    box-sizing:border-box; width:44px; min-width:44px; height:22px; padding:0;
+    box-sizing:border-box; width:88px; min-width:88px; height:34px; padding:0;
     border:0; border-radius:999px; background:transparent; box-shadow:none;
     transform:translate(-50%,-50%); transform-origin:center;
   }
+  /* The red seek pill expands from the playhead itself, without scaling a fixed-width rectangle. */
   .seek-capsule-shape::before {
     content:""; position:absolute; left:50%; top:50%; display:block;
-    width:8px; height:8px; border:0; border-radius:50%;
-    background:#ff1733; box-shadow:none;
+    width:12px; height:12px; border:0; border-radius:50%;
+    background:linear-gradient(135deg,#ff5a72 0%,#ff1744 42%,#e6002d 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.34);
     transform:translate(-50%,-50%);
     transform-origin:center;
-    transition:width .15s cubic-bezier(.2,.8,.2,1),height .15s cubic-bezier(.2,.8,.2,1),
-      border-radius .15s cubic-bezier(.2,.8,.2,1);
+    transition:width .17s cubic-bezier(.2,.8,.2,1),height .17s cubic-bezier(.2,.8,.2,1),
+      border-radius .17s cubic-bezier(.2,.8,.2,1);
     will-change:width,height;
   }
   .seek-capsule-value {
     position:absolute; left:50%; top:50%; width:max-content; height:auto;
     display:flex; align-items:center; justify-content:center; min-width:0; margin:0; padding:0;
-    transform:translate(-50%,-50%); transform-origin:center; transition:opacity .07s ease; text-align:center; line-height:1;
-    color:#fff; font:600 9px/1 Roboto,Arial,Helvetica,sans-serif; letter-spacing:0;
+    transform:translate(-50%,-50%); transform-origin:center; transition:opacity .08s ease; text-align:center; line-height:1;
+    color:#fff; font:500 14px/1 Roboto,Arial,Helvetica,sans-serif; letter-spacing:-.12px;
     font-variant-numeric:tabular-nums; white-space:nowrap; visibility:hidden; opacity:0;
   }
   .seek-capsule.feedback .seek-capsule-shape::before {
-    width:var(--capsule-width,22px); height:18px; border-radius:999px;
-    background:#ff1733; box-shadow:none;
+    width:var(--capsule-width,48px); height:34px; border-radius:999px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.30);
   }
   .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; }
-  .seek-capsule.feedback.zero .seek-capsule-shape::before { width:18px; border-radius:50%; }
+  .seek-capsule.feedback.zero .seek-capsule-shape::before { border-radius:50%; }
   .seek-capsule.hiding { opacity:1; }
   .seek-capsule.hiding .seek-capsule-shape::before {
-    width:8px; height:8px; border-radius:50%;
+    width:12px; height:12px; border-radius:50%;
+    transform:translate(-50%,-50%);
   }
   .seek-capsule.hiding .seek-capsule-value { opacity:0; }
   .seek-row.scrubbing .seek-capsule { transition:none !important; }
   .seek-row.scrubbing .seek-capsule-shape::before { transition:none !important; }
   .video-panel.paused .seek-capsule:not(.feedback):not(.hiding) { opacity:1; }
+  /* Keep the transport geometry locked during keyboard seek: hide controls visually,
+     never remove them from flex layout, so the timeline cannot stretch or jump. */
+  .video-controls.keyboard-seeking .control-left #playButton,
+  .video-controls.keyboard-seeking .control-right > :not(.duration-time) {
+    visibility:hidden !important; pointer-events:none !important;
+  }
   .seek-row.pointer-hover .seek-track { height:4.8px; }
+  .video-panel.paused .seek-capsule:not(.feedback):not(.hiding) { opacity:1; }
+  /* Keep the transport geometry locked during keyboard seek: hide controls visually,
+     never remove them from flex layout, so the timeline cannot stretch or jump. */
+  .video-controls.keyboard-seeking .control-left #playButton,
+  .video-controls.keyboard-seeking .control-right > :not(.duration-time) {
+    visibility:hidden !important; pointer-events:none !important;
+  }
   .seek-row.pointer-hover .seek-capsule:not(.feedback):not(.hiding) .seek-capsule-shape::before {
     width:20px; height:20px; border-radius:50%;
     transform:translate(-50%,-50%);
   }
-  /* During keyboard seeking, hide the transport and put the timeline on its own
-     bottom rail. The controls retain their normal layout when seeking ends. */
-  .video-controls.keyboard-seeking {
-    height:42px; padding:0; background:transparent !important;
-  }
-  .video-controls.keyboard-seeking .control-left,
-  .video-controls.keyboard-seeking .control-right {
-    visibility:hidden !important; pointer-events:none !important;
-  }
-  .video-controls.keyboard-seeking .seek-row {
-    position:absolute; left:8px; right:8px; bottom:18px;
-    width:auto; min-width:0; height:36px; margin:0; flex:none;
-  }
-  .video-controls.keyboard-seeking .seek-track { height:3px; }
-  .video-controls.keyboard-seeking .seek-row.pointer-hover .seek-track { height:3px; }
   #seekBar {
     position:absolute; z-index:5; inset:0; appearance:none; -webkit-appearance:none;
     display:block; width:100%; height:100%; margin:0; padding:0; border:0;
@@ -1961,9 +1964,9 @@
   const seekFeedbackMeasureContext = seekFeedbackMeasureCanvas.getContext('2d');
   function setSeekFeedbackWidth(total) {
     const targetWidth = total === 0
-      ? 18
-      : Math.max(22, Math.min(42, Math.ceil(
-          seekFeedbackMeasureContext.measureText(seekFeedbackValue.textContent || '').width + 9
+      ? 34
+      : Math.max(48, Math.min(88, Math.ceil(
+          seekFeedbackMeasureContext.measureText(seekFeedbackValue.textContent || '').width + 26
         )));
     seekFeedbackShape.style.setProperty('--capsule-width', `${targetWidth}px`);
   }
@@ -1979,7 +1982,7 @@
         seekFeedbackShape.style.removeProperty('--capsule-width');
         seekFeedbackValue.textContent = '';
         seekFeedbackSum = 0;
-      }, 180);
+      }, 210);
     }, delay);
   }
   function showSeekFeedback(delta) {
@@ -1991,7 +1994,7 @@
     seekFeedbackSum += delta;
     const total = Math.abs(seekFeedbackSum) < 0.35 ? 0 : Math.round(seekFeedbackSum);
     seekFeedbackValue.textContent = total === 0 ? '0' : `${total < 0 ? '−' : '+'}${Math.abs(total)}`;
-    seekFeedbackMeasureContext.font = '600 9px Roboto,Arial,Helvetica,sans-serif';
+    seekFeedbackMeasureContext.font = '500 14px Roboto,Arial,Helvetica,sans-serif';
     setSeekFeedbackWidth(total);
     seekFeedback.classList.toggle('zero', total === 0);
     seekFeedback.classList.remove('hiding');
