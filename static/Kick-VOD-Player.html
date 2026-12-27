@@ -211,6 +211,7 @@
   }
   .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; }
   .seek-capsule.feedback.zero .seek-capsule-shape::before { border-radius:50%; }
+  .seek-capsule.entering .seek-capsule-shape { animation:pillPop 140ms cubic-bezier(.16,1,.3,1) both; }
   .seek-capsule.hiding { opacity:1; }
   .seek-capsule.hiding .seek-capsule-shape::before {
     width:12px; height:12px; border-radius:50%;
@@ -331,12 +332,15 @@
     will-change:width;
   }
   .volume-percent.zero { border-radius:50%; }
-  .volume-percent.burst { animation:volumePercentBurst .28s cubic-bezier(.16,1,.3,1) both; }
-  @keyframes volumePercentBurst {
-    0% { transform:translateX(-50%) scale(.74); }
-    54% { transform:translateX(-50%) scale(1.09); }
-    78% { transform:translateX(-50%) scale(.97); }
-    100% { transform:translateX(-50%) scale(1); }
+  .volume-percent.burst { animation:pillPop 140ms cubic-bezier(.16,1,.3,1) both; }
+  @keyframes pillPop {
+    0% { scale:.74; }
+    68% { scale:1.10; }
+    100% { scale:1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .seek-capsule.entering .seek-capsule-shape,
+    .volume-percent.burst { animation:none; scale:1; }
   }
   .video-panel.volume-popup-visible .volume-percent { opacity:1; }
   .volume-step-hint { position:absolute; left:50%; display:grid; place-items:center; width:24px; height:24px; transform:translateX(-50%); color:rgba(255,255,255,.92); opacity:0; pointer-events:none; filter:drop-shadow(0 1px 2px #0008); }
@@ -786,9 +790,6 @@
     playbackFeedback.classList.add('show');
     playbackFeedbackTimer = window.setTimeout(() => playbackFeedback.classList.remove('show'), 990);
   }
-  let volumeWheelBurstTimer = null;
-  let volumeWheelBurstActive = false;
-  const VOLUME_WHEEL_GESTURE_GAP_MS = 320;
   function triggerVolumePercentBurst() {
     volumePercent.classList.remove('burst');
     void volumePercent.offsetWidth;
@@ -808,10 +809,6 @@
     video.muted = next <= 0.001;
     if (next > 0.001) rememberedVolume = next;
     if (next !== previous) {
-      if (!volumeWheelBurstActive) triggerVolumePercentBurst();
-      volumeWheelBurstActive = true;
-      window.clearTimeout(volumeWheelBurstTimer);
-      volumeWheelBurstTimer = window.setTimeout(() => { volumeWheelBurstActive = false; }, VOLUME_WHEEL_GESTURE_GAP_MS);
       holdVolumeStepHint(step > 0 ? 'plus' : 'minus');
     }
     updateVolumeControls();
@@ -888,8 +885,10 @@
     volumePopupAlignmentFrame = requestAnimationFrame(alignVolumePopupToMuteButton);
   }
   function showVolumePopup() {
+    const shouldAnimateEntrance = !videoPanel.classList.contains('volume-popup-visible');
     window.clearTimeout(volumePopupTimer);
     videoPanel.classList.add('volume-popup-visible');
+    if (shouldAnimateEntrance) triggerVolumePercentBurst();
   }
   function clearVolumeHintTimers(icon) {
     if (!icon) return;
@@ -1951,11 +1950,14 @@
   let seekFeedbackTimer = null;
   let seekFeedbackHideTimer = null;
   let seekFeedbackSum = 0;
+  seekFeedbackShape.addEventListener('animationend', event => {
+    if (event.animationName === 'pillPop') seekFeedback.classList.remove('entering');
+  });
   function clearSeekFeedback(resetTotal = true) {
     window.clearTimeout(seekFeedbackTimer);
     window.clearTimeout(seekFeedbackHideTimer);
     seekRow.classList.remove('unified-seek-active');
-    seekFeedback.classList.remove('feedback', 'zero', 'hiding');
+    seekFeedback.classList.remove('feedback', 'zero', 'hiding', 'entering');
     seekFeedbackShape.style.removeProperty('--capsule-width');
     seekFeedbackValue.textContent = '';
     if (resetTotal) seekFeedbackSum = 0;
@@ -1989,17 +1991,25 @@
     if (!seekFeedback || !Number.isFinite(delta) || Math.abs(delta) < 0.35) return;
     const wasHiding = seekFeedback.classList.contains('hiding');
     const alreadyExpanded = seekFeedback.classList.contains('feedback') && !wasHiding;
-    // Keep consecutive keyboard jumps accumulated in one capsule.
-    if (wasHiding || !alreadyExpanded) seekFeedbackSum = 0;
+    const shouldAnimateEntrance = wasHiding || !alreadyExpanded;
+    // Start a new burst only when the capsule first appears or reappears.
+    if (shouldAnimateEntrance) {
+      seekFeedbackSum = 0;
+      seekFeedback.classList.remove('entering');
+      void seekFeedbackShape.offsetWidth;
+    }
     seekFeedbackSum += delta;
     const total = Math.abs(seekFeedbackSum) < 0.35 ? 0 : Math.round(seekFeedbackSum);
     seekFeedbackValue.textContent = total === 0 ? '0' : `${total < 0 ? '−' : '+'}${Math.abs(total)}`;
-    seekFeedbackMeasureContext.font = '500 14px Roboto,Arial,Helvetica,sans-serif';
-    setSeekFeedbackWidth(total);
+    if (shouldAnimateEntrance) {
+      seekFeedbackMeasureContext.font = '500 14px Roboto,Arial,Helvetica,sans-serif';
+      setSeekFeedbackWidth(total);
+    }
     seekFeedback.classList.toggle('zero', total === 0);
     seekFeedback.classList.remove('hiding');
     seekRow.classList.add('unified-seek-active');
     seekFeedback.classList.add('feedback');
+    if (shouldAnimateEntrance) seekFeedback.classList.add('entering');
     hideSeekCapsule(1250);
   }
   function beginSeekScrub(event) {
@@ -3274,7 +3284,6 @@
       const next = Math.max(0, Math.min(1, previous + step));
       video.volume = next;
       if (next !== previous) {
-        if (!event.repeat) triggerVolumePercentBurst();
         holdVolumeStepHint(step > 0 ? 'plus' : 'minus');
       }
       video.muted = next <= 0.001;
