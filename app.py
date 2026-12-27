@@ -4524,13 +4524,13 @@ def main() -> None:
     server.daemon_threads = True
     url = f"http://{host}:{port}"
     print("=" * 64)
-    html5_mode = "--html5" in sys.argv
+    chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
     mpv_mode = "--mpv" in sys.argv
     server.mpv_mode = mpv_mode
     print("Stream Archive Manager 1.10.0")
     print(f"Local dashboard: {url}")
-    if html5_mode:
-        print("Playback engine: Chromium HTML5 Video (Qt WebEngine)")
+    if chrome_mode:
+        print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
     elif mpv_mode:
         print("Playback engine: libmpv (legacy Qt OpenGL Render API)")
     print(f"Archive folder:  {MANAGER.config.get('archive_root')}")
@@ -4541,21 +4541,45 @@ def main() -> None:
     print("Keep this window open while the manager is running.")
     print("Press Ctrl+C to stop the manager.")
     print("=" * 64)
-    if html5_mode:
-        server_thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True)
-        server_thread.start()
+    if chrome_mode:
+        configured_chrome = str(MANAGER.config.get("chrome_path") or "").strip()
+        env_chrome = os.environ.get("SAM_CHROME", "").strip()
+        chrome_candidates = [
+            Path(env_chrome).expanduser() if env_chrome else None,
+            Path(configured_chrome).expanduser() if configured_chrome else None,
+            DEFAULT_CHROME,
+        ]
+        chrome_exe = next((candidate for candidate in chrome_candidates
+                           if candidate is not None and candidate.is_file()), None)
+        if chrome_exe is None:
+            chrome_command = (shutil.which("chrome.exe") or shutil.which("chrome"))
+            chrome_exe = Path(chrome_command) if chrome_command else None
+
+        if chrome_exe is not None:
+            try:
+                subprocess.Popen(
+                    [str(chrome_exe), f"--app={url}"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    close_fds=True,
+                )
+                print(f"Opened Stream Archive Manager in Chrome app window: {chrome_exe}")
+            except OSError as exc:
+                print(f"Could not launch Chrome app window: {exc}")
+                print("Opening the local dashboard in the default browser instead.")
+                threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+        else:
+            print("Google Chrome was not found. Opening the dashboard in the default browser.")
+            threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+
         try:
-            from html5_player_shell import run_html5_shell
-            run_html5_shell(url)
-        except Exception as exc:
-            print("\nHTML5 Qt WebEngine host could not start:")
-            print(f"{type(exc).__name__}: {exc}")
-            print("Run Install-Dependencies.bat and verify that PySide6 Qt WebEngine is installed.")
-            input("Press Enter to close...")
+            server.serve_forever(poll_interval=0.5)
+        except KeyboardInterrupt:
+            print("\nStopping manager…")
         finally:
-            server.shutdown()
-            server.server_close()
             MANAGER.shutdown()
+            server.server_close()
         return
     if mpv_mode:
         server_thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True)
