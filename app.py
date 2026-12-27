@@ -4088,7 +4088,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/1.9.6"
+    server_version = "StreamArchiveManager/1.10.0"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4524,12 +4524,15 @@ def main() -> None:
     server.daemon_threads = True
     url = f"http://{host}:{port}"
     print("=" * 64)
+    html5_mode = "--html5" in sys.argv
     mpv_mode = "--mpv" in sys.argv
     server.mpv_mode = mpv_mode
-    print("Stream Archive Manager 1.9.9")
+    print("Stream Archive Manager 1.10.0")
     print(f"Local dashboard: {url}")
-    if mpv_mode:
-        print("Playback engine: libmpv (Qt OpenGL Render API)")
+    if html5_mode:
+        print("Playback engine: Chromium HTML5 Video (Qt WebEngine)")
+    elif mpv_mode:
+        print("Playback engine: libmpv (legacy Qt OpenGL Render API)")
     print(f"Archive folder:  {MANAGER.config.get('archive_root')}")
     if MANAGER.config.get("monitoring_enabled"):
         print("Monitoring is ON: at least one channel has Auto enabled.")
@@ -4538,6 +4541,22 @@ def main() -> None:
     print("Keep this window open while the manager is running.")
     print("Press Ctrl+C to stop the manager.")
     print("=" * 64)
+    if html5_mode:
+        server_thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True)
+        server_thread.start()
+        try:
+            from html5_player_shell import run_html5_shell
+            run_html5_shell(url)
+        except Exception as exc:
+            print("\nHTML5 Qt WebEngine host could not start:")
+            print(f"{type(exc).__name__}: {exc}")
+            print("Run Install-Dependencies.bat and verify that PySide6 Qt WebEngine is installed.")
+            input("Press Enter to close...")
+        finally:
+            server.shutdown()
+            server.server_close()
+            MANAGER.shutdown()
+        return
     if mpv_mode:
         server_thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True)
         server_thread.start()
@@ -4545,7 +4564,7 @@ def main() -> None:
             from mpv_player_shell import run_mpv_shell
             run_mpv_shell(url)
         except Exception as exc:
-            print("\nIntegrated libmpv host could not start:")
+            print("\nLegacy libmpv host could not start:")
             print(f"{type(exc).__name__}: {exc}")
             print("Run Install-MPV-Dependencies.bat and verify that libmpv/mpv-2.dll is installed.")
             input("Press Enter to close...")
