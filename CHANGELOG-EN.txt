@@ -1,3 +1,6 @@
+1.9.9
+- Added an F9 diagnostic toggle that temporarily suppresses libmpv video-frame notifications and painting without pausing audio. This isolates whether video rendering and Qt composition are responsible for UI latency.
+
 1.9.8
 - Removed repeated animation resets and DOM cleanup from every timeline-drag frame; the playhead and time label now update locally without redundant writes.
 - Native thumbnail requests are deduplicated before reaching the hidden decoder, preventing repeated seeks for the same pointer bucket. The primary drag frame remains rendered by libmpv.
