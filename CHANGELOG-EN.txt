@@ -1,8 +1,8 @@
 1.10.0
-- Switched primary playback from libmpv/QOpenGLWidget to HTML5 Video inside Qt WebEngine. Chromium's media pipeline now handles decoding, A/V synchronization and frame presentation.
-- Added a dedicated Qt WebEngine shell for the dashboard and player windows, removing the transparent WebEngine overlay over a separate OpenGL video surface.
+- Switched primary playback from libmpv/QOpenGLWidget to HTML5 Video in a dedicated Google Chrome App Mode window. The installed Chrome media pipeline now handles decoding, A/V synchronization and frame presentation.
+- The dashboard and player windows run in the same Chromium browser; the transparent WebEngine overlay over a separate OpenGL video surface is removed.
 - Live DVR now uses the existing Hls.js/MSE path on the primary HTML5 video element. MP4 continues to stream over local HTTP with byte-range support; the UI, chat, timeline, storyboards and server-side FFmpeg Live DVR preview are retained.
-- Normal startup no longer requires libmpv, mpv-2.dll or a forced OpenGL backend. The old `--mpv` mode remains available as a legacy option.
+- Normal startup no longer requires Qt WebEngine, libmpv, mpv-2.dll or a forced OpenGL backend. The old `--mpv` mode remains available as a legacy option.
 
 1.9.9
 - Added an F9 diagnostic toggle that temporarily suppresses libmpv video-frame notifications and painting without pausing audio. This isolates whether video rendering and Qt composition are responsible for UI latency.
