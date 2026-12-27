@@ -334,7 +334,7 @@
   .volume-percent.zero { border-radius:50%; }
   .volume-percent.burst { animation:pillPop 140ms cubic-bezier(.16,1,.3,1) both; }
   @keyframes pillPop {
-    0% { scale:.74; }
+    0% { scale:0; }
     68% { scale:1.10; }
     100% { scale:1; }
   }
@@ -796,7 +796,7 @@
     volumePercent.classList.add('burst');
   }
   volumePercent.addEventListener('animationend', event => {
-    if (event.animationName === 'volumePercentBurst') volumePercent.classList.remove('burst');
+    if (event.animationName === 'pillPop') volumePercent.classList.remove('burst');
   });
   videoPanel.addEventListener('wheel', (event) => {
     if (!videoPanel.contains(event.target) || event.ctrlKey || event.metaKey) return;
