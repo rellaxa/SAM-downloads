@@ -9,6 +9,7 @@ from __future__ import annotations
 import ctypes
 import json
 import locale
+import math
 import os
 import sys
 import threading
@@ -649,11 +650,22 @@ class MpvEngineWorker(QObject):
                 "source": self._source,
             }
             now = time.monotonic()
-            changed = state != self._last_state
-            if not force and not changed and now - self._last_emit < 0.20:
-                return
-            if not force and abs(current - float(self._last_state.get("currentTime", -1.0))) < 0.025 and not changed:
-                return
+            previous = self._last_state
+            changed = state != previous
+            non_time_keys = (
+                "duration", "paused", "ended", "seeking", "readyState",
+                "videoWidth", "videoHeight", "volume", "muted", "seekable", "source",
+            )
+            non_time_changed = any(state.get(key) != previous.get(key) for key in non_time_keys)
+            if not force:
+                if not changed and now - self._last_emit < 0.20:
+                    return
+                # Playback position alone is sent at 10 Hz. State transitions
+                # (seek, pause, volume, metadata) still reach the UI immediately.
+                if not non_time_changed and now - self._last_emit < 0.10:
+                    return
+                if not non_time_changed and abs(current - float(previous.get("currentTime", -1.0))) < 0.025:
+                    return
             self._last_state = state
             self._last_emit = now
             self.stateChanged.emit(json.dumps(state, separators=(",", ":")))
@@ -721,7 +733,14 @@ class MpvPlayerBridge(QObject):
             if self.video_widget.isVisible():
                 self.video_widget.hide()
             return
-        rect = (round(x), round(y), round(width), round(height))
+        # Convert fractional CSS bounds to an enclosing integer Qt rectangle.
+        # Rounding x and width independently can leave a one-pixel uncovered
+        # strip on the right edge, especially on fractional Windows DPI scales.
+        left = math.floor(float(x))
+        top = math.floor(float(y))
+        right = math.ceil(float(x) + float(width))
+        bottom = math.ceil(float(y) + float(height))
+        rect = (left, top, max(1, right - left), max(1, bottom - top))
         geometry_changed = (
             self.video_widget.x(), self.video_widget.y(),
             self.video_widget.width(), self.video_widget.height()
