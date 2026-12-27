@@ -1978,10 +1978,10 @@
     seekFeedbackValue.textContent = '';
     if (resetTotal) seekFeedbackSum = 0;
   }
-  function setSeekFeedbackWidth(total) {
-    // Every 5-second step adds the same 4 px to the capsule.
-    const steps = Math.round(Math.abs(total) / 5);
-    const targetWidth = Math.min(128, 32 + steps * 4);
+  function setSeekFeedbackWidth() {
+    // Keep the text-to-edge spacing fixed; tabular numerals keep equal digit counts equal in width.
+    const labelWidth = seekFeedbackValue.getBoundingClientRect().width;
+    const targetWidth = Math.ceil(labelWidth + 20);
     seekFeedbackShape.style.setProperty('--capsule-width', `${targetWidth}px`);
   }
   function hideSeekCapsule(delay = 1250) {
@@ -2013,7 +2013,7 @@
     seekFeedbackSum += delta;
     const total = Math.abs(seekFeedbackSum) < 0.35 ? 0 : Math.round(seekFeedbackSum);
     seekFeedbackValue.textContent = total === 0 ? '0' : `${total < 0 ? '−' : '+'}${Math.abs(total)}`;
-    setSeekFeedbackWidth(total);
+    setSeekFeedbackWidth();
     seekFeedback.classList.toggle('zero', total === 0);
     seekFeedback.classList.remove('hiding');
     seekRow.classList.add('unified-seek-active');
