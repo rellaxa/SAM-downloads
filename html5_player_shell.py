@@ -19,6 +19,8 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QWidget
 def _configure_page(page: QWebEnginePage) -> None:
     settings = page.settings()
     settings.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+    # SAM opens player windows from dashboard JavaScript through createWindow().
+    settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, True)
     # Archive pages are opened after the user's click has completed several
     # local HTTP requests. Let the app autoplay in that same workflow.
     settings.setAttribute(
