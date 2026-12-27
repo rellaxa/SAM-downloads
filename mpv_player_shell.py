@@ -11,6 +11,7 @@ import json
 import locale
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -122,6 +123,10 @@ class MpvVideoWidget(QOpenGLWidget):
         self._proc_callback: Any = None
         self._first_render_logged = False
         self._frame_pending = False
+        # Coalesce mpv redraw notifications: one pending GUI event is enough,
+        # because the next paint always draws the newest available frame.
+        self._render_wake_lock = threading.Lock()
+        self._render_wake_pending = False
         self._log_path = ROOT / "mpv-player.log"
         self.renderWake.connect(self._process_render_wake, Qt.ConnectionType.QueuedConnection)
 
@@ -259,13 +264,21 @@ class MpvVideoWidget(QOpenGLWidget):
 
     def _on_mpv_render_update(self) -> None:
         # mpv calls this from its render thread. Never touch QWidget here.
+        # Do not let a fast decoder flood Qt's GUI event queue with stale paints.
+        with self._render_wake_lock:
+            if self._closed or self._render_wake_pending:
+                return
+            self._render_wake_pending = True
         try:
             self.renderWake.emit()
         except RuntimeError:
-            pass
+            with self._render_wake_lock:
+                self._render_wake_pending = False
 
     @Slot()
     def _process_render_wake(self) -> None:
+        with self._render_wake_lock:
+            self._render_wake_pending = False
         ctx = self._render_context
         if self._closed or ctx is None:
             return
@@ -705,15 +718,31 @@ class MpvPlayerBridge(QObject):
     def setVideoRect(self, x: float, y: float, width: float, height: float, visible: bool) -> None:
         if not visible or width < 40 or height < 40:
             self._video_rect = None
-            self.video_widget.hide()
+            if self.video_widget.isVisible():
+                self.video_widget.hide()
             return
         rect = (round(x), round(y), round(width), round(height))
+        geometry_changed = (
+            self.video_widget.x(), self.video_widget.y(),
+            self.video_widget.width(), self.video_widget.height()
+        ) != rect
+        was_visible = self.video_widget.isVisible()
         self._video_rect = rect
-        if (self.video_widget.x(), self.video_widget.y(), self.video_widget.width(), self.video_widget.height()) != rect:
+        if geometry_changed:
             self.video_widget.setGeometry(*rect)
-        if not self.video_widget.isVisible():
+        if not was_visible:
             self.video_widget.show()
-        self.video_widget.lower()
+        # The geometry poll runs periodically. Do not restack an unchanged GL
+        # widget on every poll; that causes needless composition and repaints.
+        if geometry_changed or not was_visible:
+            self.video_widget.lower()
+
+    @Slot(bool)
+    def setFullscreen(self, active: bool) -> None:
+        window = self.parent()
+        set_native_fullscreen = getattr(window, "set_native_fullscreen", None)
+        if callable(set_native_fullscreen):
+            set_native_fullscreen(bool(active))
 
     @Slot(str)
     def openMedia(self, source: str) -> None:
@@ -829,6 +858,7 @@ class MpvPlayerWindow(QMainWindow):
         self._new_window_factory = new_window_factory
         self._closing = False
         self._was_maximized = False
+        self._native_fullscreen = False
         self.setWindowTitle("Stream Archive Manager Player")
         self.resize(1500, 900)
 
@@ -919,6 +949,22 @@ class MpvPlayerWindow(QMainWindow):
         self.video_widget.lower()
         if self.web.isVisible():
             self.web.raise_()
+
+    def set_native_fullscreen(self, active: bool) -> None:
+        active = bool(active)
+        if active == self._native_fullscreen:
+            return
+        if active:
+            self._was_maximized = self.isMaximized()
+            self._native_fullscreen = True
+            self.showFullScreen()
+        else:
+            self._native_fullscreen = False
+            if self._was_maximized:
+                self.showMaximized()
+            else:
+                self.showNormal()
+        QTimer.singleShot(0, self._sync_layers)
 
     def _handle_fullscreen_request(self, request: Any) -> None:
         request.accept()
