@@ -212,7 +212,7 @@
   .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; }
   .seek-capsule.feedback.zero .seek-capsule-shape::before { border-radius:50%; }
   .seek-capsule.entering .seek-capsule-shape { animation:seekCapsuleEntrance 140ms cubic-bezier(.16,1,.3,1) both; }
-  .seek-capsule.entering .seek-capsule-shape::before { transition:none; }
+  .seek-capsule.no-size-transition .seek-capsule-shape::before { transition:none; }
   .seek-capsule.hiding { opacity:1; }
   .seek-capsule.hiding .seek-capsule-shape::before {
     width:12px; height:12px; border-radius:50%;
@@ -1973,7 +1973,7 @@
     window.clearTimeout(seekFeedbackTimer);
     window.clearTimeout(seekFeedbackHideTimer);
     seekRow.classList.remove('unified-seek-active');
-    seekFeedback.classList.remove('feedback', 'zero', 'hiding', 'entering');
+    seekFeedback.classList.remove('feedback', 'zero', 'hiding', 'entering', 'no-size-transition');
     seekFeedbackShape.style.removeProperty('--capsule-width');
     seekFeedbackValue.textContent = '';
     if (resetTotal) seekFeedbackSum = 0;
@@ -2011,8 +2011,8 @@
     // Start a new burst only when the capsule first appears or reappears.
     if (shouldAnimateEntrance) {
       seekFeedbackSum = 0;
-      seekFeedback.classList.remove('entering');
-      void seekFeedbackShape.offsetWidth;
+      seekFeedback.classList.remove('entering', 'no-size-transition');
+      seekFeedback.classList.add('no-size-transition');
     }
     seekFeedbackSum += delta;
     const total = Math.abs(seekFeedbackSum) < 0.35 ? 0 : Math.round(seekFeedbackSum);
@@ -2023,7 +2023,11 @@
     seekFeedback.classList.remove('hiding');
     seekRow.classList.add('unified-seek-active');
     seekFeedback.classList.add('feedback');
-    if (shouldAnimateEntrance) seekFeedback.classList.add('entering');
+    if (shouldAnimateEntrance) {
+      void seekFeedbackShape.offsetWidth;
+      seekFeedback.classList.remove('no-size-transition');
+      seekFeedback.classList.add('entering');
+    }
     hideSeekCapsule(1250);
   }
   function beginSeekScrub(event) {
