@@ -1,8 +1,3 @@
-1.10.2
-- Resized the keyboard-seek capsule from the supplied YouTube reference: approximately 18 px high, width fitted to the short label, with a flat red fill and no heavy shadow.
-- During keyboard seeking, the timeline moves to the bottom of the video panel and spans almost its full width; transport controls and time labels are hidden.
-- Slightly tightened the capsule collapse timing after the last key press.
-
 1.10.1
 - The dashboard now opens in a regular Google Chrome tab instead of a separate Chrome App Window.
 - The volume bubble is circular at zero and smoothly expands in width with the displayed value.
