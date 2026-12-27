@@ -4566,7 +4566,7 @@ def main() -> None:
                 )
                 print(f"Opened Stream Archive Manager in a Chrome browser tab: {chrome_exe}")
             except OSError as exc:
-                print(f"Could not launch Chrome app window: {exc}")
+                print(f"Could not open a Chrome browser tab: {exc}")
                 print("Opening the local dashboard in the default browser instead.")
                 threading.Timer(1.0, lambda: webbrowser.open(url)).start()
         else:
