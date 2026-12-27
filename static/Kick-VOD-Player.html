@@ -183,12 +183,11 @@
   }
   .seek-capsule-shape {
     position:absolute; left:0; top:0; display:block;
-    box-sizing:border-box; width:88px; min-width:88px; height:32px; padding:0;
+    box-sizing:border-box; width:88px; min-width:88px; height:34px; padding:0;
     border:0; border-radius:999px; background:transparent; box-shadow:none;
     transform:translate(-50%,-50%); transform-origin:center;
   }
-  /* A fixed-size compositor layer grows with transform only. It never changes
-     layout width and never asks the browser to measure the label during a seek. */
+  /* The red seek pill expands from the playhead itself, without scaling a fixed-width rectangle. */
   .seek-capsule-shape::before {
     content:""; position:absolute; left:50%; top:50%; display:block;
     width:12px; height:12px; border:0; border-radius:50%;
@@ -196,31 +195,22 @@
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.34);
     transform:translate(-50%,-50%);
     transform-origin:center;
-    transition:width .15s cubic-bezier(.16,1,.3,1),height .15s cubic-bezier(.16,1,.3,1),
-      border-radius .15s cubic-bezier(.16,1,.3,1);
+    transition:width .17s cubic-bezier(.2,.8,.2,1),height .17s cubic-bezier(.2,.8,.2,1),
+      border-radius .17s cubic-bezier(.2,.8,.2,1);
     will-change:width,height;
   }
   .seek-capsule-value {
     position:absolute; left:50%; top:50%; width:max-content; height:auto;
     display:flex; align-items:center; justify-content:center; min-width:0; margin:0; padding:0;
-    transform:translate(-50%,-50%); transform-origin:center; transition:none !important; text-align:center; line-height:1;
+    transform:translate(-50%,-50%); transform-origin:center; transition:opacity .08s ease; text-align:center; line-height:1;
     color:#fff; font:500 14px/1 Roboto,Arial,Helvetica,sans-serif; letter-spacing:-.12px;
     font-variant-numeric:tabular-nums; white-space:nowrap; visibility:hidden; opacity:0;
   }
   .seek-capsule.feedback .seek-capsule-shape::before {
-    width:var(--capsule-width,48px); height:32px; border-radius:999px;
+    width:var(--capsule-width,48px); height:34px; border-radius:999px;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.30);
   }
-  .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; transition:none !important; }
-  .seek-capsule.feedback.intro .seek-capsule-shape {
-    animation:seekCapsuleIntro .24s cubic-bezier(.16,1,.3,1) both;
-  }
-  @keyframes seekCapsuleIntro {
-    0% { transform:translate(-50%,-50%) scale(.82); }
-    58% { transform:translate(-50%,-50%) scale(1.055); }
-    82% { transform:translate(-50%,-50%) scale(.985); }
-    100% { transform:translate(-50%,-50%) scale(1); }
-  }
+  .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; }
   .seek-capsule.feedback.zero .seek-capsule-shape::before { border-radius:50%; }
   .seek-capsule.hiding { opacity:1; }
   .seek-capsule.hiding .seek-capsule-shape::before {
@@ -328,9 +318,9 @@
      inside the bubble is nudged right independently for visual alignment. */
   .volume-axis { position:absolute; left:50%; top:69px; width:0; height:0; margin:0; padding:0; }
   .volume-percent {
-    /* A translucent red capsule matching the seek feedback bubble; its width grows around the same center axis. */
+    /* Zero is a circle; the capsule grows around its center as the value rises. */
     position:absolute; left:0; right:auto; top:75px; bottom:auto; display:flex; align-items:center; justify-content:center;
-    width:48px; min-width:48px; height:32px; box-sizing:border-box; padding:0 10px; margin:0;
+    width:var(--volume-pill-width,48px); min-width:32px; height:32px; box-sizing:border-box; padding:0; margin:0;
     transform:translateX(-50%); transform-origin:center;
     border:0 !important; outline:0 !important; border-radius:999px;
     background:linear-gradient(135deg,rgba(255,90,114,.82) 0%,rgba(255,23,68,.79) 45%,rgba(218,0,43,.82) 100%);
@@ -338,8 +328,10 @@
     color:rgba(255,255,255,.99); text-align:center; text-indent:0;
     font:500 14px/1 Roboto,Arial,Helvetica,sans-serif; letter-spacing:-.12px;
     font-variant-numeric:tabular-nums; text-shadow:0 1px 2px rgba(80,0,12,.32); white-space:nowrap; pointer-events:none;
-    opacity:0; transition:opacity .12s ease;
+    opacity:0; transition:opacity .12s ease,width .16s cubic-bezier(.16,1,.3,1),border-radius .16s cubic-bezier(.16,1,.3,1);
+    will-change:width;
   }
+  .volume-percent.zero { border-radius:50%; }
   .volume-percent.burst { animation:volumePercentBurst .28s cubic-bezier(.16,1,.3,1) both; }
   @keyframes volumePercentBurst {
     0% { transform:translateX(-50%) scale(.74); }
@@ -954,6 +946,18 @@
     }, 0);
   });
 
+  const volumePercentMeasureCanvas = document.createElement('canvas');
+  const volumePercentMeasureContext = volumePercentMeasureCanvas.getContext('2d');
+  function setVolumePercentWidth(label, current) {
+    const isZero = current <= 0.001;
+    const width = isZero ? 32 : Math.max(48, Math.min(64,
+      Math.ceil(volumePercentMeasureContext.measureText(label).width + 26)));
+    volumePercent.classList.toggle('zero', isZero);
+    const widthValue = `${width}px`;
+    if (volumePercent.style.getPropertyValue('--volume-pill-width') !== widthValue) {
+      volumePercent.style.setProperty('--volume-pill-width', widthValue);
+    }
+  }
   function updateVolumeControls() {
     const current = video.muted ? 0 : video.volume;
     const value = String(current);
@@ -966,6 +970,8 @@
     }
     const volumeLabel = String(Math.round(current * 100));
     if (volumePercent.textContent !== volumeLabel) volumePercent.textContent = volumeLabel;
+    volumePercentMeasureContext.font = '500 14px Roboto,Arial,Helvetica,sans-serif';
+    setVolumePercentWidth(volumeLabel, current);
     if (!volumePointerAdjusting) scheduleSaveArchiveVolume();
 
     const muted = current <= 0.001;
@@ -1945,18 +1951,12 @@
   });
   let seekFeedbackTimer = null;
   let seekFeedbackHideTimer = null;
-  let seekFeedbackIntroTimer = null;
-  let seekFeedbackIntroDelayTimer = null;
-  let seekFeedbackIntroPending = false;
   let seekFeedbackSum = 0;
   function clearSeekFeedback(resetTotal = true) {
     window.clearTimeout(seekFeedbackTimer);
     window.clearTimeout(seekFeedbackHideTimer);
-    window.clearTimeout(seekFeedbackIntroTimer);
-    window.clearTimeout(seekFeedbackIntroDelayTimer);
-    seekFeedbackIntroPending = false;
     seekRow.classList.remove('unified-seek-active');
-    seekFeedback.classList.remove('feedback', 'zero', 'hiding', 'intro');
+    seekFeedback.classList.remove('feedback', 'zero', 'hiding');
     seekFeedbackShape.style.removeProperty('--capsule-width');
     seekFeedbackValue.textContent = '';
     if (resetTotal) seekFeedbackSum = 0;
@@ -1964,15 +1964,11 @@
   const seekFeedbackMeasureCanvas = document.createElement('canvas');
   const seekFeedbackMeasureContext = seekFeedbackMeasureCanvas.getContext('2d');
   function setSeekFeedbackWidth(total) {
-    if (total === 0) {
-      seekFeedbackShape.style.setProperty('--capsule-width', '32px');
-      return;
-    }
-    // Canvas measurement avoids a synchronous DOM layout read; animate the
-    // actual capsule width so rounded ends remain rounded while it expands.
-    seekFeedbackMeasureContext.font = '500 14px Roboto,Arial,Helvetica,sans-serif';
-    const labelWidth = seekFeedbackMeasureContext.measureText(seekFeedbackValue.textContent || '').width;
-    const targetWidth = Math.max(48, Math.min(88, Math.ceil(labelWidth + 26)));
+    const targetWidth = total === 0
+      ? 34
+      : Math.max(48, Math.min(88, Math.ceil(
+          seekFeedbackMeasureContext.measureText(seekFeedbackValue.textContent || '').width + 26
+        )));
     seekFeedbackShape.style.setProperty('--capsule-width', `${targetWidth}px`);
   }
   function hideSeekCapsule(delay = 1250) {
@@ -1981,52 +1977,30 @@
     seekFeedbackTimer = window.setTimeout(() => {
       seekRow.classList.remove('unified-seek-active');
       seekFeedback.classList.add('hiding');
-      // Once the capsule starts disappearing, the next seek is a fresh burst.
       seekFeedbackSum = 0;
       seekFeedbackHideTimer = window.setTimeout(() => {
-        window.clearTimeout(seekFeedbackIntroTimer);
-        window.clearTimeout(seekFeedbackIntroDelayTimer);
-        seekFeedbackIntroPending = false;
-        seekFeedback.classList.remove('hiding', 'feedback', 'zero', 'intro');
+        seekFeedback.classList.remove('hiding', 'feedback', 'zero');
         seekFeedbackShape.style.removeProperty('--capsule-width');
         seekFeedbackValue.textContent = '';
         seekFeedbackSum = 0;
-      }, 270);
+      }, 210);
     }, delay);
   }
   function showSeekFeedback(delta) {
     if (!seekFeedback || !Number.isFinite(delta) || Math.abs(delta) < 0.35) return;
     const wasHiding = seekFeedback.classList.contains('hiding');
     const alreadyExpanded = seekFeedback.classList.contains('feedback') && !wasHiding;
-    // Do not carry the previous amount into a capsule that is no longer visible.
-    if (wasHiding || (!alreadyExpanded && !seekFeedbackIntroPending)) seekFeedbackSum = 0;
-    const needsIntro = !alreadyExpanded && !seekFeedbackIntroPending;
-    if (needsIntro) {
-      // Let the red played track reach its new position before the capsule grows.
-      seekFeedback.classList.remove('feedback', 'intro', 'hiding');
-      seekFeedbackShape.style.removeProperty('--capsule-width');
-      seekFeedbackIntroPending = true;
-    }
+    // Keep consecutive keyboard jumps accumulated in one capsule.
+    if (wasHiding || !alreadyExpanded) seekFeedbackSum = 0;
     seekFeedbackSum += delta;
     const total = Math.abs(seekFeedbackSum) < 0.35 ? 0 : Math.round(seekFeedbackSum);
     seekFeedbackValue.textContent = total === 0 ? '0' : `${total < 0 ? '−' : '+'}${Math.abs(total)}`;
+    seekFeedbackMeasureContext.font = '500 14px Roboto,Arial,Helvetica,sans-serif';
+    setSeekFeedbackWidth(total);
     seekFeedback.classList.toggle('zero', total === 0);
     seekFeedback.classList.remove('hiding');
     seekRow.classList.add('unified-seek-active');
-    if (alreadyExpanded) setSeekFeedbackWidth(total);
-    if (needsIntro) {
-      window.clearTimeout(seekFeedbackIntroDelayTimer);
-      seekFeedbackIntroDelayTimer = window.setTimeout(() => {
-        seekFeedbackIntroDelayTimer = null;
-        seekFeedbackIntroPending = false;
-        const latestTotal = Math.abs(seekFeedbackSum) < 0.35 ? 0 : Math.round(seekFeedbackSum);
-        setSeekFeedbackWidth(latestTotal);
-        seekFeedback.classList.toggle('zero', latestTotal === 0);
-        seekFeedback.classList.add('feedback', 'intro');
-        window.clearTimeout(seekFeedbackIntroTimer);
-        seekFeedbackIntroTimer = window.setTimeout(() => seekFeedback.classList.remove('intro'), 370);
-      }, 125);
-    }
+    seekFeedback.classList.add('feedback');
     hideSeekCapsule(1250);
   }
   function beginSeekScrub(event) {
