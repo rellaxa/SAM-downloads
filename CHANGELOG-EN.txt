@@ -1,3 +1,7 @@
+2.1.7
+- Slightly sped up the activity chart's bottom-to-top entrance from 0.62 s to 0.54 s; the full chart still moves as one layer.
+- Reduced the speaker plus/minus artwork from 24×24 px to 21×21 px while keeping the 24×24 px hint containers and the original flash animation.
+
 2.1.6
 - Lifted the complete activity chart above the timeline, leaving approximately 4.5 px between its baseline and the upper edge of the maximum 20 px seek thumb. The hover target now extends over the chart.
 - The entrance animation moves the complete canvas upward as one layer, so every curve point moves in sync instead of peaks appearing later than the baseline.
