@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.2.2** slightly speeds up the activity chart's entrance to 0.37 s and shortens its vertical travel to 21 px. Easing and final position are unchanged.
+**Version 2.2.3** refines the dashboard channel controls and platform picker, adds a PREPARING state until the first playable HLS segment, starts recording time from the first video bytes, and streamlines the player chat layout and storyboard-free hover preview.
 
 **Version 2.1.3** changes the chat activity heatmap from bars to a smoothed YouTube-style curve with a translucent area fill, keeping the same one-second aggregation and passive canvas rendering.
 

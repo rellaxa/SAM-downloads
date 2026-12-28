@@ -1,3 +1,9 @@
+2.2.3
+- Matched the channel pill and All archives control to the Remove channel graphite/red treatment; removed the All archives inner shadow. Redesigned Add channel with a platform icon selector and an add icon. New channels always use Best quality.
+- Added a distinct PREPARING state to the channel row and LIVE archive card until the first playable HLS segment is ready. The recording timer now starts only after the first video bytes are written.
+- Removed the chat header and its stream title. The video and chat panes now meet without a divider; the bottom Chat panel contains font-size and sync controls, while search remains available beside it.
+- VOD hover previews without a generated storyboard now show a black frame immediately and track the pointer independently of frame decoding. Live DVR and generated-storyboard previews retain their existing frame sources.
+
 2.2.2
 - Slightly sped up the activity chart's bottom-to-top entrance from 0.39 s to 0.37 s and shortened its vertical travel from 24 px to 21 px. Easing and final position are unchanged.
 

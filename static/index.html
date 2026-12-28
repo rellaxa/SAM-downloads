@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stream Archive Manager 2.2.2</title>
+<title>Stream Archive Manager 2.2.3</title>
 <link rel="icon" type="image/svg+xml" href="/static/stream-archive-icon.svg">
 <style>
 :root{color-scheme:dark;--bg:#0b0d11;--panel:#141820;--panel2:#1a202a;--line:#29313d;--text:#eef2f7;--muted:#929daa;--green:#32c48d;--red:#f16e79;--yellow:#e4b45c;--blue:#48a0f4;--shadow:0 12px 35px #0005}
@@ -852,6 +852,36 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
   text-overflow:ellipsis; white-space:nowrap;
 }
 
+
+/* 2.2.3 dashboard polish */
+.form-grid { grid-template-columns:minmax(164px,.66fr) minmax(210px,1.45fr) auto; gap:12px; }
+.platform-picker { position:relative; display:block; width:100%; min-width:0; }
+.platform-picker-icon { position:absolute; z-index:1; left:11px; top:50%; display:grid; place-items:center; width:18px; height:18px; transform:translateY(-50%); pointer-events:none; }
+.platform-picker-icon img,.platform-picker-icon span { display:block; width:18px; height:18px; object-fit:contain; border-radius:4px; }
+.platform-picker-icon span { display:grid; place-items:center; background:#27313d; color:#eef2f7; font-size:8px; font-weight:850; line-height:1; }
+.platform-picker-icon span[hidden] { display:none !important; }
+#newPlatform { width:100%; min-width:0; height:40px; padding:0 28px 0 38px; border:1px solid #354354; border-radius:999px; background:#171e27; color:#e4edf7; font-size:12px; font-weight:650; }
+#newPlatform:hover { border-color:#53677e; background:#1b2633; }
+#newPlatform:focus { outline:none; border-color:#688db5; box-shadow:0 0 0 2px #5b9bd433; }
+#newPlatform option { background:#171e27; color:#e4edf7; }
+.add-channel-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:40px; padding:0 17px; border:0 !important; border-radius:999px; background:linear-gradient(180deg,#24473d,#19352d); color:#c2ead8; font-size:12px; font-weight:750; letter-spacing:.1px; white-space:nowrap; box-shadow:none; }
+.add-channel-button svg { width:17px; height:17px; flex:0 0 17px; }
+.add-channel-button:hover:not(:disabled) { background:linear-gradient(180deg,#2c594a,#214337); color:#e0ffef; border:0 !important; box-shadow:0 2px 8px #123b2c55; }
+.panel-head button.all-archives-button { display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:34px; padding:0 14px; border:0 !important; border-radius:999px; background:linear-gradient(180deg,#202a35,#171e27); color:#c4a0a7; font-size:11px; font-weight:700; box-shadow:none !important; text-decoration:none; }
+.panel-head button.all-archives-button:hover,.panel-head button.all-archives-button:focus-visible { background:linear-gradient(180deg,#3b2830,#2b1d24); color:#ffd0d5; border:0 !important; outline:none; box-shadow:none !important; }
+.channel-table .channel-pill-link { background:linear-gradient(180deg,#202a35,#171e27); color:#c4a0a7; box-shadow:inset 0 1px #ffffff12; }
+.channel-table .channel-pill-link:hover { background:linear-gradient(180deg,#3b2830,#2b1d24); color:#ffd0d5; box-shadow:inset 0 1px #ffffff18,0 2px 8px #c34a6022; }
+.status.preparing { background:#302817; color:#f2c774; }
+.archive-live-status.preparing { color:#f2c774; background:#302817; }
+@media(max-width:900px) {
+  .form-grid { grid-template-columns:minmax(148px,.72fr) minmax(0,1.4fr); }
+  .form-grid #addChannel { grid-column:1/-1; justify-self:start; }
+}
+@media(max-width:560px) {
+  .form-grid { grid-template-columns:minmax(0,1fr); }
+  .form-grid .field,.form-grid #addChannel { grid-column:1; }
+  .form-grid #addChannel { justify-self:stretch; }
+}
 </style>
 </head>
 <body>
@@ -887,10 +917,9 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
             </div>
             <div class="panel-body">
               <div class="form-grid">
-                <div class="field"><label for="newPlatform">Platform</label><select id="newPlatform"><option value="twitch">Twitch</option><option value="kick">Kick</option><option value="vk">VK Video Live</option><option value="wtv">W.TV</option></select></div>
-                <div class="field"><label for="newChannel">Channel or URL</label><input id="newChannel" placeholder="grpzdc or https://kick.com/grpzdc" autocomplete="off"></div>
-                <div class="field"><label for="newQuality">Quality</label><select id="newQuality"><option value="best">best</option></select></div>
-                <button class="primary" id="addChannel">＋ Add channel</button>
+                <div class="field platform-field"><label for="newPlatform">Platform</label><div class="platform-picker"><span class="platform-picker-icon"><img id="newPlatformIcon" src="https://www.twitch.tv/favicon.ico" alt="" aria-hidden="true" referrerpolicy="no-referrer"><span id="newPlatformIconFallback" hidden>T</span></span><select id="newPlatform"><option value="twitch">Twitch</option><option value="kick">Kick</option><option value="vk">VK Video Live</option><option value="wtv">W.TV</option></select></div></div>
+                <div class="field"><label for="newChannel">Channel or URL</label><input id="newChannel" placeholder="name or channel URL" autocomplete="off"></div>
+                <button class="add-channel-button" id="addChannel" type="button"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><span>Add channel</span></button>
               </div>
               <div class="help">Choose Twitch, Kick, VK Video Live or W.TV, then enter a channel name or URL. The channel's actual Quality options appear after it is detected LIVE. Enable Auto to start recording automatically.</div>
             </div>
@@ -917,7 +946,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
                   <span class="section-metric archive-metric">Archives <strong id="archiveCountStat">0</strong></span>
                 </div>
               </div>
-              <button class="ghost" data-goto="library">All archives →</button>
+              <button class="ghost all-archives-button" data-goto="library"><span>All archives</span><span aria-hidden="true">→</span></button>
             </div>
             <div class="panel-body"><div class="archive-list" id="recentArchives"><div class="empty">No archives yet.</div></div></div>
           </section>
@@ -985,7 +1014,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
       </div></section>
       <section class="panel"><div class="panel-head"><h2>Detected components</h2></div><div class="panel-body"><div class="tool-list" id="settingsTools"></div></div></section>
     </section>
-    <div class="footnote">Stream Archive Manager 2.2.2 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
+    <div class="footnote">Stream Archive Manager 2.2.3 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
   </main>
 </div>
 <div class="toast" id="toast"></div>
@@ -1003,7 +1032,7 @@ let appState = null;
 let busy = false;
 const pages = {
   overview:['Browse','Monitor Twitch, Kick, VK Video Live and W.TV, recording video and chat.'],
-  channels:['Channels','Add Twitch, Kick, VK Video Live and W.TV channels, choose quality and configure automatic recording.'],
+  channels:['Channels','Add Twitch, Kick, VK Video Live and W.TV channels and configure automatic recording.'],
   library:['Archives','Recorded Twitch, Kick, VK Video Live and W.TV streams, video, chat and metadata.'],
   settings:['Settings','Application paths, archive directory and monitoring options.']
 };
@@ -1020,9 +1049,10 @@ document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>gotoPage(b.dataset.goto)));
 let channelSortDirection = 1;
 const liveCardAnimationSeen = { channelTableWrap: new Set(), channelTableFull: new Set() };
-const channelStatusRank = {recording:0,stopping:0,live:1,checking:2,offline:2,waiting:4,error:5,idle:6};
+const channelStatusRank = {recording:0,stopping:0,preparing:1,live:2,checking:3,offline:3,waiting:4,error:5,idle:6};
 function channelStatusKey(row){
   if(row.stopping || row.status==='stopping') return 'stopping';
+  if(row.preparing || row.status==='preparing') return 'preparing';
   if(row.recording || row.status==='recording') return 'recording';
   return row.status || 'idle';
 }
@@ -1042,7 +1072,7 @@ function renderLiveDetail(value){
   const safe=esc(value||'');
   return safe.replace(/1920\s*[x×]\s*1080/gi,fhdBadgeMarkup());
 }
-function statusBadge(row){let key=channelStatusKey(row);const labels={recording:'RECORDING',stopping:'STOPPING',live:'LIVE',offline:'OFFLINE',checking:'CHECKING',error:'ERROR',idle:'NOT CHECKED',waiting:'WAITING'};return `<span class="status ${key}"><span class="dot ${key==='recording'||key==='live'?'green':key==='checking'||key==='waiting'||key==='stopping'?'yellow':key==='error'?'red':''}"></span>${labels[key]||key.toUpperCase()}</span>`;}
+function statusBadge(row){let key=channelStatusKey(row);const labels={recording:'RECORDING',preparing:'PREPARING',stopping:'STOPPING',live:'LIVE',offline:'OFFLINE',checking:'CHECKING',error:'ERROR',idle:'NOT CHECKED',waiting:'WAITING'};return `<span class="status ${key}"><span class="dot ${key==='recording'||key==='live'?'green':key==='preparing'||key==='checking'||key==='waiting'||key==='stopping'?'yellow':key==='error'?'red':''}"></span>${labels[key]||key.toUpperCase()}</span>`;}
 function canonicalQualityValue(value){
   const quality=String(value||'').trim();
   if(!quality||quality.toLowerCase()==='worst')return 'best';
@@ -1280,7 +1310,7 @@ function renderArchives(targetId,items){
     const storyboardAction=!active&&a.completed&&hasPlayable
       ? `<button class="archive-storyboard-action" data-storyboard="${esc(a.key)}" title="Generate storyboard thumbnails for this recording" aria-label="Generate storyboard"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="13" height="15" rx="2.5" stroke="currentColor" stroke-width="1.7"/><rect x="8" y="6" width="13" height="15" rx="2.5" fill="#1b2531" stroke="currentColor" stroke-width="1.7"/><path d="M10.5 10h2.5m-2.5 3.5h2.5m3-3.5h2.5m-2.5 3.5h2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>`
       : '';
-    const duration=active?formatDuration(a.elapsed_seconds||0):a.duration?formatDuration(a.duration):'';
+    const duration=active?(a.elapsed_seconds!==null&&a.elapsed_seconds!==undefined?formatDuration(a.elapsed_seconds):''):a.duration?formatDuration(a.duration):'';
     const videoSize=esc(a.video_size||a.size||'0 B');
     const messageCount=`${Number(a.messages||0).toLocaleString('en-US')} messages`;
     const started=formatArchiveDate(a.started);
@@ -1294,7 +1324,7 @@ function renderArchives(targetId,items){
         <div class="archive-title-line"><div class="archive-title" title="${esc(title)}">${esc(title)}</div>${durationMarkup}</div>
         <div class="archive-subtitle ${active?'archive-subtitle-active':''}">
           <div class="archive-subtitle-main">${platformIcon}<b>${esc(a.channel)}</b></div>
-          ${active?`<span class="archive-live-status ${a.stopping?'stopping':''}">${a.stopping?'STOPPING':'● LIVE · RECORDING'}</span>`:''}
+          ${active?`<span class="archive-live-status ${a.stopping?'stopping':!a.live_ready?'preparing':''}">${a.stopping?'STOPPING':a.live_ready?'● LIVE · RECORDING':'● LIVE · PREPARING'}</span>`:''}
         </div>
         ${liveDetails}
       </div>
@@ -1405,8 +1435,10 @@ async function refresh(){if(busy)return;busy=true;try{appState=await api('/api/s
 function filterArchives(items){const q=$('archiveSearch').value.trim().toLowerCase();return q?items.filter(a=>[a.channel,a.folder,a.title,a.category,a.platform,a.platform_label].some(v=>String(v||'').toLowerCase().includes(q))):items;}
 $('archiveSearch').addEventListener('input',()=>{if(appState)renderArchives('allArchives',filterArchives(appState.archives||[]));});
 $('refreshBtn').addEventListener('click',refresh);
-$('addChannel').addEventListener('click',async()=>{const name=$('newChannel').value.trim();const platform=$('newPlatform').value;const quality=$('newQuality').value;if(!name){toast('Enter a channel name.',true);return;}try{await api('/api/channels',{method:'POST',body:JSON.stringify({platform,name,quality,auto_record:false})});$('newChannel').value='';toast(`${({twitch:'Twitch',kick:'Kick',vk:'VK Video Live',wtv:'W.TV'}[platform]||'Kick')} channel added. Enable Auto record if needed.`);await refresh();}catch(e){toast(e.message,true);}});
-$('newPlatform').addEventListener('change',()=>{$('newChannel').placeholder=({kick:'name or https://kick.com/channel',twitch:'name or https://twitch.tv/channel',wtv:'name or https://w.tv/channel',vk:'name or https://live.vkvideo.ru/channel'}[$('newPlatform').value]||'channel name');});
+$('addChannel').addEventListener('click',async()=>{const name=$('newChannel').value.trim();const platform=$('newPlatform').value;if(!name){toast('Enter a channel name.',true);return;}try{await api('/api/channels',{method:'POST',body:JSON.stringify({platform,name,quality:'best',auto_record:false})});$('newChannel').value='';toast(`${({twitch:'Twitch',kick:'Kick',vk:'VK Video Live',wtv:'W.TV'}[platform]||'Kick')} channel added at Best quality. Enable Auto record if needed.`);await refresh();}catch(e){toast(e.message,true);}});
+function updateNewPlatformIcon(){const meta={twitch:{src:'https://www.twitch.tv/favicon.ico',fallback:'T'},kick:{src:'https://kick.com/favicon.ico',fallback:'K'},vk:{src:'https://live.vkvideo.ru/favicon.ico',fallback:'VK'},wtv:{src:'https://w.tv/favicon.ico',fallback:'W'}}[$('newPlatform').value]||{src:'https://www.twitch.tv/favicon.ico',fallback:'T'};const img=$('newPlatformIcon'),fallback=$('newPlatformIconFallback');fallback.textContent=meta.fallback;fallback.hidden=true;img.hidden=false;img.onerror=()=>{img.hidden=true;fallback.hidden=false;};img.src=meta.src;}
+$('newPlatform').addEventListener('change',()=>{$('newChannel').placeholder=({kick:'name or https://kick.com/channel',twitch:'name or https://twitch.tv/channel',wtv:'name or https://w.tv/channel',vk:'name or https://live.vkvideo.ru/channel'}[$('newPlatform').value]||'channel name');updateNewPlatformIcon();});
+updateNewPlatformIcon();
 $('newChannel').addEventListener('keydown',e=>{if(e.key==='Enter')$('addChannel').click();});
 $('monitorToggle').addEventListener('click',async()=>{try{await api('/api/monitoring',{method:'POST',body:JSON.stringify({enabled:!appState?.monitoring})});await refresh();}catch(e){toast(e.message,true);}});
 $('scanBtn').addEventListener('click',async()=>{try{await api('/api/scan',{method:'POST',body:'{}'});toast('Check queued. Results will appear after Streamlink responds.');}catch(e){toast(e.message,true);}});

@@ -1951,9 +1951,9 @@ class Manager:
                 "video_proc": video_proc, "packager_proc": packager_proc, "chat_proc": chat_proc,
                 "chat_kind": ("W.TV Chrome chat collector" if platform == "wtv" else
                               "VK Video Live chat collector" if platform == "vk" else "Chat Downloader"),
-                "video_first": False, "manual_stop": False, "automatic": automatic,
-                "started_at": iso_now(), "started_monotonic": time.monotonic(), "stop_requested": False,
-                "finalizing": False, "error": "",
+                "video_first": False, "live_ready": False, "manual_stop": False, "automatic": automatic,
+                "started_at": None, "started_monotonic": None, "startup_monotonic": time.monotonic(),
+                "stop_requested": False, "finalizing": False, "error": "",
             }
             pump_thread = threading.Thread(target=self._pump_stream_to_packager,
                                            args=(ref, video_proc, packager_proc, record),
@@ -1962,7 +1962,7 @@ class Manager:
             pump_thread.start()
             self.recordings[ref] = record
             self._archive_cache_time = 0.0
-            self.runtime[ref].update({"status": "recording", "is_live": True, "active_archive": str(session_dir), "last_error": ""})
+            self.runtime[ref].update({"status": "preparing", "is_live": True, "active_archive": str(session_dir), "last_error": ""})
             self._add_log(ref, f"Recording {PLATFORM_LABELS[platform]} started ({quality}); archive: {session_dir}")
             threading.Thread(target=self._record_watch, args=(ref, record), name=f"Record-{platform}-{name}", daemon=True).start()
             return {"ok": True, "message": "Recording started.", "archive": str(session_dir)}
@@ -2061,6 +2061,21 @@ class Manager:
             message = "Stop requested; files are being closed."
         return {"ok": True, "message": message}
 
+    @staticmethod
+    def _live_dvr_is_ready(session_dir: Path) -> bool:
+        """Return whether the live archive has a playable first HLS byte-range segment."""
+        manifest = Path(session_dir) / "live.m3u8"
+        ts_path = Path(session_dir) / "video.ts"
+        if not manifest.is_file() or not ts_path.is_file():
+            return False
+        try:
+            raw = read_text_shared_delete(manifest, encoding="utf-8", errors="replace")
+            return (raw.lstrip().startswith("#EXTM3U") and "#EXTINF:" in raw
+                    and "#EXT-X-BYTERANGE:" in raw and "video.ts" in raw
+                    and ts_path.stat().st_size > 1024)
+        except (OSError, UnicodeError):
+            return False
+
     def _record_watch(self, channel: str, rec: dict[str, Any]) -> None:
         source_proc = rec["video_proc"]
         packager_proc = rec.get("packager_proc")
@@ -2070,11 +2085,22 @@ class Manager:
                 try:
                     if rec["video_path"].is_file() and rec["video_path"].stat().st_size > 0:
                         rec["video_first"] = True
-                        rec["metadata"]["video"]["first_bytes_observed_utc"] = iso_utc()
+                        first_video_utc = iso_utc()
+                        rec["started_at"] = first_video_utc
+                        rec["started_monotonic"] = time.monotonic()
+                        rec["metadata"]["video"]["first_bytes_observed_utc"] = first_video_utc
                         self._save_record_metadata(rec)
-                        self._add_log(channel, "First video bytes received; live DVR is preparing.")
+                        self._archive_cache_time = 0.0
+                        self._add_log(channel, "First video bytes received; recording timer started. Live DVR is preparing.")
                 except OSError:
                     pass
+            if not rec.get("live_ready") and self._live_dvr_is_ready(Path(rec["session_dir"])):
+                rec["live_ready"] = True
+                with self.lock:
+                    if self.recordings.get(channel) is rec and not rec.get("stop_requested"):
+                        self.runtime.setdefault(channel, {})["status"] = "recording"
+                self._archive_cache_time = 0.0
+                self._add_log(channel, "Live DVR is ready; the first HLS segment is available.")
             if packager_proc and packager_proc.poll() is not None and source_proc.poll() is None:
                 self._add_log(channel, f"DVR packager exited unexpectedly with code {packager_proc.returncode}; останавливаю источник.")
                 self._signal_process(source_proc, timeout=8)
@@ -2619,7 +2645,11 @@ class Manager:
 
         video_size, video_age = sample_file(Path(rec["video_path"]), "video")
         chat_size, chat_age = sample_file(Path(rec["chat_path"]), "chat")
-        elapsed = max(0.0, now_mono - float(rec.get("started_monotonic", now_mono)))
+        started_monotonic = rec.get("started_monotonic")
+        elapsed = (max(0.0, now_mono - float(started_monotonic))
+                   if started_monotonic is not None else 0.0)
+        startup_monotonic = float(rec.get("startup_monotonic", now_mono))
+        startup_elapsed = max(0.0, now_mono - startup_monotonic)
         source_proc = rec.get("video_proc")
         packager_proc = rec.get("packager_proc")
         chat_proc = rec.get("chat_proc")
@@ -2641,12 +2671,12 @@ class Manager:
             video_state, video_label, video_tone = "error", "Streamlink stopped", "bad"
             video_detail = f"Exit code {source_code}; source process is no longer running"
         elif video_size <= 0:
-            if elapsed < 60:
+            if startup_elapsed < 60:
                 video_state, video_label, video_tone = "starting", "Waiting for video data", "starting"
-                video_detail = f"Streamlink and FFmpeg running · started {int(elapsed)}s ago"
+                video_detail = f"Streamlink and FFmpeg running · waiting {int(startup_elapsed)}s for first video bytes"
             else:
                 video_state, video_label, video_tone = "warning", "No video data yet", "warn"
-                video_detail = f"No bytes received after {int(elapsed)}s"
+                video_detail = f"No bytes received after {int(startup_elapsed)}s"
         elif video_age is not None and video_age > 60:
             video_state, video_label, video_tone = "warning", "Video file is not growing", "warn"
             video_detail = f"Last growth {self._age_label(video_age)} · {pretty_size(video_size)} captured"
@@ -2729,9 +2759,16 @@ class Manager:
                 ref = channel_ref(platform, name)
                 rt = dict(self.runtime.get(ref, {}))
                 rec = self.recordings.get(ref)
+                stopping = bool(rec and rec.get("stop_requested"))
+                recording = bool(rec and not stopping)
+                preparing = bool(recording and not rec.get("live_ready"))
+                effective_status = ("stopping" if stopping else
+                                    "preparing" if preparing else
+                                    "recording" if recording else rt.get("status", "idle"))
                 channels.append({**row, **rt, "ref": ref, "platform": platform,
-                                 "recording": bool(rec and not rec.get("stop_requested")),
-                                 "stopping": bool(rec and rec.get("stop_requested")),
+                                 "status": effective_status, "recording": recording,
+                                 "preparing": preparing, "live_ready": bool(rec and rec.get("live_ready")),
+                                 "stopping": stopping,
                                  "archive": str(rec["session_dir"]) if rec else rt.get("active_archive")})
             monitoring = bool(self.config.get("monitoring_enabled"))
             active_count = len(self.recordings)
@@ -3538,18 +3575,12 @@ class Manager:
                     avatar_url = runtime_avatar or (cached_avatar[1] if cached_avatar else "")
                 recording = bool(active_rec and not active_rec.get("stop_requested"))
                 stopping = bool(active_rec and active_rec.get("stop_requested"))
-                elapsed = (max(0.0, time.monotonic() - float(active_rec.get("started_monotonic", time.monotonic())))
-                           if active_rec else None)
-                live_ready = False
-                if active_rec and (session_dir / "live.m3u8").is_file() and (session_dir / "video.ts").is_file():
-                    try:
-                        live_manifest_text = read_text_shared_delete(session_dir / "live.m3u8", encoding="utf-8", errors="replace")
-                        live_ready = ("#EXTM3U" in live_manifest_text and "#EXTINF:" in live_manifest_text
-                                      and "#EXT-X-BYTERANGE:" in live_manifest_text
-                                      and "video.ts" in live_manifest_text
-                                      and (session_dir / "video.ts").stat().st_size > 1024)
-                    except OSError:
-                        live_ready = False
+                started_monotonic = active_rec.get("started_monotonic") if active_rec else None
+                elapsed = (max(0.0, time.monotonic() - float(started_monotonic))
+                           if started_monotonic is not None else None) if active_rec else None
+                live_ready = bool(active_rec and self._live_dvr_is_ready(session_dir))
+                if active_rec:
+                    active_rec["live_ready"] = live_ready
                 duration = video_meta.get("duration_seconds")
                 if duration is None and active_rec:
                     duration = elapsed
@@ -3869,7 +3900,8 @@ class Manager:
                 "completed": bool(not active and metadata.get("stopped_utc")),
                 "mp4_available": mp4.is_file(), "ts_available": ts.is_file(),
                 "title": str((metadata.get("stream") or {}).get("title") or ""),
-                "elapsed_seconds": (max(0.0, time.monotonic() - float(active.get("started_monotonic", time.monotonic()))) if active else None),
+                "elapsed_seconds": (max(0.0, time.monotonic() - float(active["started_monotonic"]))
+                                    if active and active.get("started_monotonic") is not None else None),
                 "dvr_bytes": int(ts.stat().st_size) if ts.is_file() else 0,
                 "chat_bytes": int((session_dir / "chat.jsonl").stat().st_size) if (session_dir / "chat.jsonl").is_file() else 0}
 
@@ -4088,7 +4120,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.2.2"
+    server_version = "StreamArchiveManager/2.2.3"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.

@@ -104,15 +104,14 @@
   }
   .workspace-grid {
     display:grid; flex:1 1 auto; min-height:0; min-width:0;
-    grid-template-columns:minmax(0,1fr) 8px minmax(210px,var(--chat-width));
+    grid-template-columns:minmax(0,1fr) minmax(210px,var(--chat-width));
     gap:0; align-items:stretch; width:100%; height:auto; overflow:hidden;
   }
   .splitter {
-    position:relative; z-index:8; width:8px; height:100%; cursor:col-resize;
-    touch-action:none; user-select:none; background:#0c0e12; outline:none;
+    position:absolute; z-index:8; top:0; right:calc(var(--chat-width) - 4px); width:8px; height:100%;
+    cursor:col-resize; touch-action:none; user-select:none; background:transparent; outline:none;
   }
-  .splitter::before { content:""; position:absolute; top:0; bottom:0; left:3px; width:2px; background:#303640; transition:background .12s,width .12s,left .12s; }
-  .splitter:hover::before,.splitter:focus-visible::before,.workspace-grid.resizing .splitter::before { left:2px; width:4px; background:var(--accent); }
+  .splitter::before,.splitter:hover::before,.splitter:focus-visible::before,.workspace-grid.resizing .splitter::before { display:none !important; }
   body.resizing, body.resizing * { cursor:col-resize !important; user-select:none !important; }
   .video-panel { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; padding:0; border:0; border-radius:0; background:#000; }
   video { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-height:none; object-fit:contain; background:#000; border:0; border-radius:0; }
@@ -457,7 +456,7 @@
   .sync-zero:hover,.sync-zero:focus-visible { border:0 !important; background:linear-gradient(145deg,rgba(128,162,199,.52),rgba(43,60,80,.86)); box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.3); }
   .sync-close { width:26px; height:26px; padding:0; border:0; background:transparent; color:#c6ced8; font-size:19px; line-height:1; }
 
-  .chat-panel { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; height:100%; max-height:none; padding:0; overflow:hidden; border:0; border-left:1px solid var(--line); border-radius:0; background:var(--chat-bg); }
+  .chat-panel { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; height:100%; max-height:none; padding:0; overflow:hidden; border:0; border-left:0; border-radius:0; background:var(--chat-bg); }
   .chat-head { display:flex; flex:0 0 48px; height:48px; justify-content:space-between; align-items:center; gap:10px; margin:0; padding:0 14px; border-bottom:1px solid #252a31; background:#12151a; }
   .chat-head h2 { font-size:15px; font-weight:650; margin:0; }
   .chat-title-wrap { display:flex; flex-direction:column; justify-content:center; min-width:0; gap:0; }
@@ -534,9 +533,9 @@
     .loader { align-items:flex-start; }
     .loader-head { align-items:flex-start; flex-wrap:wrap; }
     .file-count-pill { margin-left:80px; }
-    .workspace-grid { grid-template-columns:minmax(0,1fr) 6px minmax(180px,var(--chat-width,32%)); }
-    .splitter { width:6px; }
-    .splitter::before { left:2px; }
+    .workspace-grid { grid-template-columns:minmax(0,1fr) minmax(180px,var(--chat-width,32%)); }
+    .splitter { right:calc(var(--chat-width,32%) - 3px); width:6px; }
+    .splitter::before { display:none !important; }
   }
   @media (max-height: 620px) {
     .sync-box.open { padding:6px 9px 8px; }
@@ -577,6 +576,23 @@
     .chat-list { padding:6px 7px; }
     .chat-message { font-size:var(--chat-font-size,14px); line-height:1.45; }
   }
+
+/* 2.2.3: chat edge touches video; the splitter is only an invisible hit target. */
+.workspace-grid { position:relative; grid-template-columns:minmax(0,1fr) minmax(210px,var(--chat-width)); }
+.splitter { position:absolute; top:0; right:calc(var(--chat-width) - 4px); width:8px; background:transparent; }
+.splitter::before,.splitter:hover::before,.splitter:focus-visible::before,.workspace-grid.resizing .splitter::before { display:none !important; }
+.chat-panel { border-left:0 !important; }
+.chat-actions { gap:8px; padding:8px 9px; }
+.chat-action-divider { display:none; }
+.chat-action-btn.chat-search-action { flex:0 0 42px; width:42px; min-width:42px; padding:8px; }
+.chat-search-action svg { width:19px; height:19px; }
+.chat-font-settings { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:2px 0 9px; margin-bottom:8px; border-bottom:1px solid #2b333e; }
+.chat-font-settings > strong { color:#e7edf5; font-size:12px; font-weight:650; white-space:nowrap; }
+.chat-font-settings .chat-font-control { flex:0 1 auto; background:rgba(255,255,255,.045); }
+@media (max-width:900px) {
+  .workspace-grid { grid-template-columns:minmax(0,1fr) minmax(180px,var(--chat-width,32%)); }
+  .splitter { right:calc(var(--chat-width,32%) - 3px); width:6px; }
+}
 </style>
 </head>
 <body>
@@ -728,19 +744,9 @@
            tabindex="0" title="Drag to resize the chat panel; double-click to reset to 15%"></div>
 
       <section class="panel chat-panel">
-        <div class="chat-head">
-          <div class="chat-title-wrap"><h2>Chat</h2><span id="sessionInfo" title="Current archive">Current Kick recording</span></div>
-          <div class="chat-head-actions">
-            <label class="chat-font-control" title="Chat font size">
-              <span class="font-small" aria-hidden="true">A</span>
-              <input id="chatFontSize" type="range" min="14" max="20" step="1" value="15" aria-label="Chat font size" aria-valuetext="15 pixels" list="chatFontTicks">
-              <datalist id="chatFontTicks"><option value="14"></option><option value="15"></option><option value="16"></option><option value="17"></option><option value="18"></option><option value="19"></option><option value="20"></option></datalist>
-              <span class="font-large" aria-hidden="true">A</span>
-              <output id="chatFontValue" for="chatFontSize">15</output>
-            </label>
-            <button id="searchToggle" class="icon-button" type="button" title="Search chat" aria-label="Search chat">⌕</button>
-            <span class="pill" id="messageCount">0 messages</span>
-          </div>
+        <div class="chat-internal-state" hidden aria-hidden="true">
+          <span id="sessionInfo" title="Current archive"></span>
+          <span id="messageCount">0 messages</span>
         </div>
         <div class="chat-tools" id="chatTools">
           <input id="search" type="search" placeholder="Search current chat…">
@@ -752,16 +758,28 @@
           <button id="chatJumpLatest" class="chat-jump-latest" type="button" aria-label="Scroll to the latest messages">last messages</button>
         </div>
         <div class="chat-footer"><span id="chatPosition">Waiting for video</span><span id="chatStatus">Synchronization is not configured</span></div>
-        <div class="chat-actions" aria-label="Recording actions">
-          <button id="syncToggle" class="chat-action-btn" type="button" aria-expanded="false" title="Open chat sync settings">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4"/><path d="M5 3v4h4"/><path d="M4 13a8 8 0 0 0 14.9 4"/><path d="M19 21v-4h-4"/></svg><span>Sync</span>
+        <div class="chat-actions" aria-label="Chat controls">
+          <button id="syncToggle" class="chat-action-btn" type="button" aria-expanded="false" title="Open chat settings and synchronization">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5.5 3v-3H4.5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/><path d="M7 10h10M7 14h7"/></svg><span>Chat</span>
           </button>
-          <span class="chat-action-divider" aria-hidden="true"></span>
+          <button id="searchToggle" class="chat-action-btn chat-search-action" type="button" title="Search chat" aria-label="Search chat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+          </button>
           <button id="openAnotherArchive" class="chat-action-btn" type="button" title="Choose video, chat and metadata for another recording">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h8.2L19 10v9.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19V6a1.5 1.5 0 0 1 1-1.5Z"/><path d="M13 4.5V10h6"/><path d="m9 13 4 2.5-4 2.5z"/></svg><span>Choose stream</span>
           </button>
         </div>
-        <div class="sync-box" id="syncBox" aria-label="Manual synchronization adjustment">
+        <div class="sync-box" id="syncBox" aria-label="Chat settings">
+          <div class="chat-font-settings">
+            <strong>Chat font size</strong>
+            <label class="chat-font-control" title="Chat font size">
+              <span class="font-small" aria-hidden="true">A</span>
+              <input id="chatFontSize" type="range" min="14" max="20" step="1" value="15" aria-label="Chat font size" aria-valuetext="15 pixels" list="chatFontTicks">
+              <datalist id="chatFontTicks"><option value="14"></option><option value="15"></option><option value="16"></option><option value="17"></option><option value="18"></option><option value="19"></option><option value="20"></option></datalist>
+              <span class="font-large" aria-hidden="true">A</span>
+              <output id="chatFontValue" for="chatFontSize">15</output>
+            </label>
+          </div>
           <div class="sync-head"><strong>Chat offset</strong><div class="sync-head-actions"><span id="offsetValue" class="sync-value">0.00 sec</span><button id="syncClose" class="sync-close" type="button" title="Close" aria-label="Close">×</button></div></div>
           <div class="sync-range-head"><strong>Manual adjustment</strong><span class="sync-note" style="margin:0">Positive values move chat forward</span></div>
           <div class="offset-slider-wrap"><button id="offsetReset" class="sync-zero" type="button" title="Reset chat offset to zero" aria-label="Reset chat offset to zero">0</button><input id="offset" type="range" min="-120" max="120" step="0.05" value="0" aria-label="Manual chat synchronization adjustment"></div>
@@ -1899,6 +1917,20 @@
       queueThumbnailFrame(targetTime, key, token, sequence);
     }
     if (!sequence) sequence = ++thumbnailRequestSequence;
+    // A VOD without a generated storyboard uses a stable black hover card.
+    // Pointer position and time are already updated independently above; do not
+    // wait for the hidden decoder just to move this small preview frame.
+    if (!liveMode && !storyboardManifest) {
+      const blankKey = `vod:blank:${videoObjectUrl || thumbnailToken}`;
+      if (lastTimelinePreviewKey !== blankKey) {
+        previewCtx.fillStyle = '#080a0d';
+        previewCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+      }
+      lastTimelinePreviewKey = blankKey;
+      timelinePreview.classList.remove('waiting-frame');
+      return;
+    }
+
     // Keep the last valid storyboard image visible while another sheet is loading.
     // The full sheet set is preloaded in the background, so a sheet miss should be rare.
     if (storyboardFrame === null && (!liveMode || !livePreviewHasFrame)) timelinePreview.classList.add('waiting-frame');
