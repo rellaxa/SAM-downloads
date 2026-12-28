@@ -1,3 +1,8 @@
+2.0.4
+- Removed clip-path from the seek capsule geometry; it caused rectangular intermediate frames during collapse.
+- Restored real width/height transitions on a center-anchored pseudo-element with a constant border-radius:999px. Both edges move around a fixed center.
+- The final collapsed size is 12×12 px, matching the timeline thumb.
+
 2.0.3
 - Fixed the seek capsule collapse target: it now settles at 12×12 px, matching the circular timeline thumb.
 - The capsule remains circular through the end of the symmetric collapse instead of shrinking to a zero-sized point.
