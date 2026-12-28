@@ -1,5 +1,7 @@
 # Stream Archive Manager
 
+**Version 2.1.2** adds a chat activity heatmap to the player timeline. Message density is grouped into one-second buckets and drawn on a passive canvas layer; live chat updates incrementally, and the map does not participate in seeking.
+
 **Version 2.1.1** opens the dashboard in a normal Google Chrome tab and switches
 playback to HTML5 Video. Chrome owns video decoding, A/V synchronization and presentation;
 the old libmpv/OpenGL overlay is no longer used by the normal launcher.

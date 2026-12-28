@@ -160,6 +160,13 @@
     position:relative; left:0; display:block; flex:1 1 194px; min-width:72px; width:auto; height:38px; margin:0 10px;
     cursor:pointer; touch-action:pan-y; user-select:none;
   }
+  /* Chat activity is a passive histogram above the rail; it never handles seek input. */
+  .chat-activity-map {
+    position:absolute; z-index:2; left:0; bottom:calc(50% + 3px);
+    display:block; width:100%; height:12px; margin:0; padding:0;
+    opacity:.94; pointer-events:none;
+  }
+  .chat-activity-map[hidden] { display:none !important; }
   .seek-track {
     position:absolute; z-index:1; left:0; right:0; top:50%; height:4px;
     transform:translateY(-50%); overflow:hidden; border-radius:999px;
@@ -668,6 +675,7 @@
                 <canvas id="previewCanvas" width="352" height="198"></canvas>
               </div>
               <div class="timeline-preview-time" id="previewTime" hidden>0:00</div>
+              <canvas class="chat-activity-map" id="chatActivityMap" width="640" height="24" hidden aria-hidden="true"></canvas>
               <div class="seek-track" id="seekTrack" aria-hidden="true">
                 <div class="seek-played" id="seekPlayed"></div>
               </div>
@@ -1237,6 +1245,7 @@
     $('currentTime').textContent = formatPlayerClock(Math.max(0, current - bounds.start));
     durationTime.textContent = formatPlayerClock(bounds.duration);
     updateLiveButton();
+    drawChatActivityMap();
   }
   function hideTimelinePreview() {
     thumbnailActive = false;
@@ -2285,6 +2294,17 @@
   });
   let entries = [];
   let videoStartMs = null;
+  const chatActivityCanvas = $('chatActivityMap');
+  const chatActivityContext = chatActivityCanvas ? chatActivityCanvas.getContext('2d', {alpha:true}) : null;
+  const chatActivityBuckets = new Map();
+  let chatActivityDataVersion = 0;
+  let chatActivityLastDrawnDataVersion = -1;
+  let chatActivityLastDrawnWidth = 0;
+  let chatActivityLastDrawnStart = Number.NaN;
+  let chatActivityLastDrawnDuration = Number.NaN;
+  let chatActivityLastDrawnOffset = Number.NaN;
+  const CHAT_ACTIVITY_CANVAS_HEIGHT = 12;
+  const CHAT_ACTIVITY_MAX_BINS = 480;
   let videoObjectUrl = null;
   let liveMode = false;
   let liveChatPollingEnabled = false;
@@ -2346,6 +2366,109 @@
     userScrolled = distanceFromBottom > CHAT_FOLLOW_BOTTOM_THRESHOLD_PX;
     chatJumpLatest.classList.toggle('visible', entries.length > 0 && userScrolled);
     chatJumpLatest.setAttribute('aria-hidden', String(!(entries.length > 0 && userScrolled)));
+  }
+  function resetChatActivityBuckets(redraw = true) {
+    chatActivityBuckets.clear();
+    if (videoStartMs !== null) {
+      for (const entry of entries) {
+        const second = Math.floor((entry.timestampMs - videoStartMs) / 1000);
+        if (second < 0) continue;
+        chatActivityBuckets.set(second, (chatActivityBuckets.get(second) || 0) + 1);
+      }
+    }
+    chatActivityDataVersion++;
+    chatActivityCanvas.hidden = true;
+    if (chatActivityContext) chatActivityContext.clearRect(0, 0, chatActivityCanvas.width, chatActivityCanvas.height);
+    if (redraw) drawChatActivityMap(true);
+  }
+  function addChatActivityEntries(newEntries) {
+    if (videoStartMs === null || !newEntries?.length) return;
+    let changed = false;
+    for (const entry of newEntries) {
+      const second = Math.floor((entry.timestampMs - videoStartMs) / 1000);
+      if (second < 0) continue;
+      chatActivityBuckets.set(second, (chatActivityBuckets.get(second) || 0) + 1);
+      changed = true;
+    }
+    if (changed) {
+      chatActivityDataVersion++;
+      drawChatActivityMap(true);
+    }
+  }
+  function drawChatActivityMap(force = false) {
+    if (!chatActivityCanvas || !chatActivityContext) return;
+    const bounds = mediaTimelineBounds();
+    const width = Math.max(1, Math.round(seekRow.clientWidth || 1));
+    const offset = Number($('offset').value) || 0;
+    const durationChanged = !Number.isFinite(chatActivityLastDrawnDuration) ||
+      Math.abs(bounds.duration - chatActivityLastDrawnDuration) >= 1;
+    const startChanged = !Number.isFinite(chatActivityLastDrawnStart) ||
+      Math.abs(bounds.start - chatActivityLastDrawnStart) >= 1;
+    const changed = force || chatActivityDataVersion !== chatActivityLastDrawnDataVersion ||
+      width !== chatActivityLastDrawnWidth || durationChanged || startChanged ||
+      offset !== chatActivityLastDrawnOffset;
+    if (!changed) return;
+
+    chatActivityLastDrawnDataVersion = chatActivityDataVersion;
+    chatActivityLastDrawnWidth = width;
+    chatActivityLastDrawnStart = bounds.start;
+    chatActivityLastDrawnDuration = bounds.duration;
+    chatActivityLastDrawnOffset = offset;
+
+    if (!chatActivityBuckets.size || !(bounds.duration > 0) || videoStartMs === null) {
+      chatActivityCanvas.hidden = true;
+      return;
+    }
+
+    const pixelRatio = Math.min(2, Math.max(1, Number(window.devicePixelRatio) || 1));
+    const pixelWidth = Math.max(1, Math.ceil(width * pixelRatio));
+    const pixelHeight = Math.max(1, Math.ceil(CHAT_ACTIVITY_CANVAS_HEIGHT * pixelRatio));
+    if (chatActivityCanvas.width !== pixelWidth) chatActivityCanvas.width = pixelWidth;
+    if (chatActivityCanvas.height !== pixelHeight) chatActivityCanvas.height = pixelHeight;
+    chatActivityContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    chatActivityContext.clearRect(0, 0, width, CHAT_ACTIVITY_CANVAS_HEIGHT);
+
+    const binCount = Math.max(32, Math.min(CHAT_ACTIVITY_MAX_BINS, Math.ceil(width / 2.5)));
+    const bins = new Float64Array(binCount);
+    let maxCount = 0;
+    let visibleEvents = 0;
+    for (const [second, count] of chatActivityBuckets) {
+      const videoTime = second - offset;
+      if (videoTime < bounds.start || videoTime > bounds.end) continue;
+      const progress = (videoTime - bounds.start) / bounds.duration;
+      const index = Math.min(binCount - 1, Math.max(0, Math.floor(progress * binCount)));
+      bins[index] += count;
+      visibleEvents += count;
+      if (bins[index] > maxCount) maxCount = bins[index];
+    }
+    if (!maxCount) {
+      chatActivityCanvas.hidden = true;
+      return;
+    }
+
+    const cellWidth = width / binCount;
+    for (let index = 0; index < binCount; index++) {
+      const count = bins[index];
+      if (!count) continue;
+      const intensity = Math.log1p(count) / Math.log1p(maxCount);
+      const barHeight = 1.4 + Math.pow(intensity, 0.72) * 8.6;
+      const barWidth = Math.max(1, cellWidth * 0.68);
+      const x = index * cellWidth + (cellWidth - barWidth) / 2;
+      const alpha = 0.18 + intensity * 0.68;
+      const red = 82 + Math.round(intensity * 48);
+      const green = 132 + Math.round(intensity * 62);
+      const blue = 171 + Math.round(intensity * 70);
+      chatActivityContext.fillStyle = `rgba(${red},${green},${blue},${alpha.toFixed(3)})`;
+      chatActivityContext.fillRect(x, CHAT_ACTIVITY_CANVAS_HEIGHT - barHeight, barWidth, barHeight);
+    }
+    chatActivityCanvas.hidden = false;
+    chatActivityCanvas.title = `Chat activity: ${visibleEvents.toLocaleString('en-US')} events in the visible timeline. Taller and brighter bars indicate busier moments.`;
+  }
+  if (typeof ResizeObserver === 'function') {
+    const chatActivityResizeObserver = new ResizeObserver(() => drawChatActivityMap(true));
+    chatActivityResizeObserver.observe(seekRow);
+  } else {
+    window.addEventListener('resize', () => drawChatActivityMap(true), {passive:true});
   }
   function jumpToLatestMessages() {
     userScrolled = false;
@@ -2914,6 +3037,7 @@
               newEntries.sort((a,b) => a.timestampMs - b.timestampMs);
               const canAppend = !entries.length || newEntries[0].timestampMs >= entries[entries.length - 1].timestampMs;
               entries.push(...newEntries);
+              addChatActivityEntries(newEntries);
               if (!canAppend) entries.sort((a,b) => a.timestampMs - b.timestampMs);
               $('messageCount').textContent = `${entries.length.toLocaleString('en-US')} events`;
               if (canAppend) renderChat(false);
@@ -3113,6 +3237,7 @@
       }
       cancelScheduledChatRender();
       entries = parsed;
+      resetChatActivityBuckets(false);
       $('offset').value = '0';
       updateOffsetLabel();
       disposeThumbnailVideo();
@@ -3246,6 +3371,7 @@
     updateOffsetLabel();
     $('offset').setAttribute('aria-valuetext', `${signedSeconds(Number($('offset').value) || 0)}; positive moves chat forward`);
     lastRenderedIndex = -1;
+    drawChatActivityMap(true);
     renderChat(true);
   }
   $('offset').addEventListener('input', updateOffsetFromSlider);
@@ -3254,6 +3380,7 @@
     updateOffsetLabel();
     $('offset').setAttribute('aria-valuetext', '0.00 sec');
     lastRenderedIndex = -1;
+    drawChatActivityMap(true);
     renderChat(true);
   });
   $('visibleCount').addEventListener('change', () => { lastRenderedIndex = -1; renderChat(true); });
@@ -3370,6 +3497,8 @@
     scheduleChatRender(event === 'loadedmetadata', null, scrubActive ? 90 : 0);
     updatePlaybackButton(); updateSeekControls();
   });
+  video.addEventListener('durationchange', () => drawChatActivityMap());
+
   document.addEventListener('keydown', (event) => {
     const tag = event.target?.tagName;
     const isTypingField = ['TEXTAREA', 'SELECT'].includes(tag) || (tag === 'INPUT' && !['seekBar', 'volumeBar'].includes(event.target?.id)) || event.target?.isContentEditable;

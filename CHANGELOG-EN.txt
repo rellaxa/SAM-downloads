@@ -1,3 +1,8 @@
+2.1.2
+- Added a chat activity heatmap to the timeline; bar height and brightness indicate message density over time.
+- Messages are grouped into in-memory one-second buckets and rendered in a single canvas layer instead of creating one DOM node per event. New Live DVR messages are added incrementally.
+- The map respects the video start anchor and chat sync offset, refreshes when the timeline duration or size changes, and never captures pointer input, so normal timeline clicks still seek as before.
+
 2.1.1
 - Changed Channel capsules to an almost neutral graphite gradient that blends into the dark interface palette. Geometry and dimensions are unchanged.
 - During keyboard seeking, the seek bubble no longer reads its position from intermediate video.currentTime values. It follows the latest keyboardSeekTarget/pendingSeekTarget instead.
