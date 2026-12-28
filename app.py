@@ -3578,9 +3578,10 @@ class Manager:
                 started_monotonic = active_rec.get("started_monotonic") if active_rec else None
                 elapsed = (max(0.0, time.monotonic() - float(started_monotonic))
                            if started_monotonic is not None else None) if active_rec else None
-                live_ready = bool(active_rec and self._live_dvr_is_ready(session_dir))
-                if active_rec:
-                    active_rec["live_ready"] = live_ready
+                live_ready = bool(active_rec and (
+                    active_rec.get("live_ready") or self._live_dvr_is_ready(session_dir)))
+                if active_rec and live_ready:
+                    active_rec["live_ready"] = True
                 duration = video_meta.get("duration_seconds")
                 if duration is None and active_rec:
                     duration = elapsed
