@@ -160,13 +160,19 @@
     position:relative; left:0; display:block; flex:1 1 194px; min-width:72px; width:auto; height:38px; margin:0 10px;
     cursor:pointer; touch-action:pan-y; user-select:none;
   }
-  /* Chat activity is a passive smoothed area chart above the rail; it never handles seek input. */
+  /* The activity chart reveals once on the first mouse hover and then remains visible. */
   .chat-activity-map {
     position:absolute; z-index:2; left:0; bottom:calc(50% + 3px);
     display:block; width:100%; height:12px; margin:0; padding:0;
-    opacity:.94; pointer-events:none;
+    opacity:0; clip-path:inset(100% 0 0 0);
+    transition:clip-path .68s cubic-bezier(.16,1,.3,1),opacity .34s ease;
+    pointer-events:none; will-change:clip-path,opacity;
   }
+  .chat-activity-map.revealed { opacity:.94; clip-path:inset(0 0 0 0); }
   .chat-activity-map[hidden] { display:none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .chat-activity-map { transition:none; }
+  }
   .seek-track {
     position:absolute; z-index:1; left:0; right:0; top:50%; height:4px;
     transform:translateY(-50%); overflow:hidden; border-radius:999px;
@@ -2298,6 +2304,9 @@
   const chatActivityContext = chatActivityCanvas ? chatActivityCanvas.getContext('2d', {alpha:true}) : null;
   const chatActivityBuckets = new Map();
   let chatActivityDataVersion = 0;
+  let chatActivityRevealRequested = false;
+  let chatActivityRevealed = false;
+  let chatActivityRevealFrame = 0;
   let chatActivityLastDrawnDataVersion = -1;
   let chatActivityLastDrawnWidth = 0;
   let chatActivityLastDrawnStart = Number.NaN;
@@ -2366,6 +2375,21 @@
     userScrolled = distanceFromBottom > CHAT_FOLLOW_BOTTOM_THRESHOLD_PX;
     chatJumpLatest.classList.toggle('visible', entries.length > 0 && userScrolled);
     chatJumpLatest.setAttribute('aria-hidden', String(!(entries.length > 0 && userScrolled)));
+  }
+  function requestChatActivityReveal() {
+    chatActivityRevealRequested = true;
+    revealChatActivityMapWhenReady();
+  }
+  function revealChatActivityMapWhenReady() {
+    if (!chatActivityRevealRequested || chatActivityRevealed ||
+        chatActivityRevealFrame || !chatActivityCanvas || chatActivityCanvas.hidden) return;
+    chatActivityRevealFrame = requestAnimationFrame(() => {
+      chatActivityRevealFrame = 0;
+      if (chatActivityRevealRequested && !chatActivityRevealed && !chatActivityCanvas.hidden) {
+        chatActivityCanvas.classList.add('revealed');
+        chatActivityRevealed = true;
+      }
+    });
   }
   function resetChatActivityBuckets(redraw = true) {
     chatActivityBuckets.clear();
@@ -2496,14 +2520,14 @@
     chatActivityContext.lineTo(0, baseline);
     chatActivityContext.closePath();
     const areaGradient = chatActivityContext.createLinearGradient(0, 0, 0, CHAT_ACTIVITY_CANVAS_HEIGHT);
-    areaGradient.addColorStop(0, 'rgba(102,169,215,0.34)');
-    areaGradient.addColorStop(0.65, 'rgba(80,145,192,0.19)');
-    areaGradient.addColorStop(1, 'rgba(66,124,166,0.025)');
+    areaGradient.addColorStop(0, 'rgba(245,248,251,0.16)');
+    areaGradient.addColorStop(0.65, 'rgba(226,232,238,0.075)');
+    areaGradient.addColorStop(1, 'rgba(210,218,226,0.012)');
     chatActivityContext.fillStyle = areaGradient;
     chatActivityContext.fill();
 
     traceCurve();
-    chatActivityContext.strokeStyle = 'rgba(132,190,228,0.72)';
+    chatActivityContext.strokeStyle = 'rgba(246,248,251,0.82)';
     chatActivityContext.lineWidth = 1.15;
     chatActivityContext.lineCap = 'round';
     chatActivityContext.lineJoin = 'round';
@@ -2511,7 +2535,11 @@
 
     chatActivityCanvas.hidden = false;
     chatActivityCanvas.title = `Chat activity: ${visibleEvents.toLocaleString('en-US')} events in the visible timeline. Higher peaks indicate busier moments.`;
+    revealChatActivityMapWhenReady();
   }
+  // The first mouse hover reveals the map. The one-shot listener and persistent
+  // class keep it visible afterwards without replaying the entrance animation.
+  seekRow.addEventListener('mouseenter', requestChatActivityReveal, {once:true});
   if (typeof ResizeObserver === 'function') {
     const chatActivityResizeObserver = new ResizeObserver(() => drawChatActivityMap(true));
     chatActivityResizeObserver.observe(seekRow);

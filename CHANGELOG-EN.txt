@@ -1,3 +1,7 @@
+2.1.4
+- Matched the activity chart more closely to YouTube with a thin pale curve and a subtle neutral area fill.
+- The chart stays hidden until the first mouse hover over the seek rail, then reveals smoothly from bottom to top and remains visible without replaying the entrance animation.
+
 2.1.3
 - Replaced the chat activity bars with a smooth curve and translucent gradient area fill, inspired by YouTube's “Most replayed” chart.
 - Adjacent one-second buckets are softened with a small Gaussian filter while preserving larger activity peaks. Message counting, live updates and seek mechanics are unchanged.
