@@ -222,7 +222,7 @@
   .seek-capsule.feedback.hiding .seek-capsule-shape::before {
     border-radius:999px;
     transform:translate(-50%,-50%);
-    clip-path:inset(15px 49.21875% round 50%);
+    clip-path:inset(50% 50% round 50%);
   }
   .seek-capsule.hiding .seek-capsule-value { opacity:0; }
   .seek-row.scrubbing .seek-capsule { transition:none !important; }
@@ -345,7 +345,7 @@
   .volume-percent.burst { animation:volumePercentEntrance 140ms cubic-bezier(.16,1,.3,1) both; }
   @keyframes seekCapsuleEntrance {
     0% { transform:translate(-50%,-50%) scale(0); }
-    68% { transform:translate(-50%,-50%) scale(1.10); }
+    68% { transform:translate(-50%,-50%) scale(1.05); }
     100% { transform:translate(-50%,-50%) scale(1); }
   }
   @keyframes volumePercentEntrance {
@@ -806,16 +806,12 @@
     playbackFeedback.classList.add('show');
     playbackFeedbackTimer = window.setTimeout(() => playbackFeedback.classList.remove('show'), 990);
   }
-  let volumeEntranceFrame = 0;
   function triggerVolumePercentBurst() {
-    if (volumeEntranceFrame) cancelAnimationFrame(volumeEntranceFrame);
-    volumeEntranceFrame = requestAnimationFrame(() => {
-      volumeEntranceFrame = 0;
-      if (!videoPanel.classList.contains('volume-popup-visible')) return;
-      volumePercent.classList.remove('burst');
-      void volumePercent.offsetWidth;
-      volumePercent.classList.add('burst');
-    });
+    if (!videoPanel.classList.contains('volume-popup-visible')) return;
+    // Restart the burst synchronously for every individual keyboard step.
+    volumePercent.classList.remove('burst');
+    void volumePercent.offsetWidth;
+    volumePercent.classList.add('burst');
   }
   volumePercent.addEventListener('animationend', event => {
     if (event.animationName === 'volumePercentEntrance') volumePercent.classList.remove('burst');
@@ -906,11 +902,11 @@
     if (volumePopupAlignmentFrame) return;
     volumePopupAlignmentFrame = requestAnimationFrame(alignVolumePopupToMuteButton);
   }
-  function showVolumePopup() {
+  function showVolumePopup(animateEntrance = true) {
     const shouldAnimateEntrance = !videoPanel.classList.contains('volume-popup-visible');
     window.clearTimeout(volumePopupTimer);
     videoPanel.classList.add('volume-popup-visible');
-    if (shouldAnimateEntrance) triggerVolumePercentBurst();
+    if (animateEntrance && shouldAnimateEntrance) triggerVolumePercentBurst();
   }
   function clearVolumeHintTimers(icon) {
     if (!icon) return;
@@ -3300,7 +3296,7 @@
       seekByOffset(10, false, true);
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
-      showVolumePopup();
+      showVolumePopup(false);
       triggerVolumePercentBurst();
       scheduleHideVolumePopup(VOLUME_FEEDBACK_HOLD_MS);
       const step = event.key === 'ArrowUp' ? 0.05 : -0.05;
