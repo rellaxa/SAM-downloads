@@ -220,7 +220,7 @@
     width:32px; height:32px; border-radius:999px;
     transform:translate(-50%,-50%);
   }
-  .seek-capsule.entering .seek-capsule-shape { animation:seekCapsuleEntrance 140ms cubic-bezier(.16,1,.3,1) both; }
+  .seek-capsule.entering .seek-capsule-shape { animation:seekCapsuleEntrance 170ms cubic-bezier(.16,1,.3,1) both; }
   .seek-capsule.no-size-transition .seek-capsule-shape::before { transition:none; }
   .seek-capsule.hiding { opacity:1; }
   .seek-capsule.feedback.hiding .seek-capsule-shape::before {
@@ -1342,6 +1342,32 @@
     storyboardSheetInflight.set(index, request);
     return request;
   }
+  async function preloadAllStoryboardSheets(token) {
+    const manifest = storyboardManifest;
+    if (!manifest || token !== storyboardLoadToken || !manifest.sheets.length) return;
+    let nextIndex = 0;
+    let loadedCount = 0;
+    let failedCount = 0;
+    const workerCount = Math.min(6, manifest.sheets.length);
+    const worker = async () => {
+      while (token === storyboardLoadToken && nextIndex < manifest.sheets.length) {
+        const index = nextIndex++;
+        try {
+          await loadStoryboardSheet(index);
+          loadedCount++;
+        } catch (error) {
+          failedCount++;
+          if (token === storyboardLoadToken) {
+            console.warn(`[SAM] Could not preload storyboard sheet ${index + 1}/${manifest.sheets.length}:`, error);
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({length:workerCount}, () => worker()));
+    if (token === storyboardLoadToken) {
+      console.info(`[SAM] Storyboard sheets loaded: ${loadedCount}/${manifest.sheets.length}${failedCount ? ` (${failedCount} failed)` : ''}.`);
+    }
+  }
   function prefetchStoryboardNeighbor(index) {
     if (!storyboardManifest || storyboardManifest.sheets.length < 2) return;
     const direction = lastStoryboardSheetIndex < 0 || index >= lastStoryboardSheetIndex ? 1 : -1;
@@ -1418,7 +1444,7 @@
           lastThumbnailPaintSequence = 0;
           clearThumbnailCache();
           releaseThumbnailVideoDecoder();
-          void loadStoryboardSheet(0).catch(error => console.warn('Could not preload storyboard:', error));
+          void preloadAllStoryboardSheets(token);
           if (thumbnailActive && latestTimelinePointer) updateTimelinePreview(latestTimelinePointer);
           return;
         }
@@ -1844,7 +1870,9 @@
       queueThumbnailFrame(targetTime, key, token, sequence);
     }
     if (!sequence) sequence = ++thumbnailRequestSequence;
-    if (!liveMode || !livePreviewHasFrame) timelinePreview.classList.add('waiting-frame');
+    // Keep the last valid storyboard image visible while another sheet is loading.
+    // The full sheet set is preloaded in the background, so a sheet miss should be rare.
+    if (storyboardFrame === null && (!liveMode || !livePreviewHasFrame)) timelinePreview.classList.add('waiting-frame');
 
     if (liveMode && liveThumbnailUrl) {
       if (thumbnailCache.has(key)) {
@@ -2253,7 +2281,7 @@
   let lastStoryboardSheetIndex = -1;
   const storyboardSheetCache = new Map();
   const storyboardSheetInflight = new Map();
-  const STORYBOARD_SHEET_CACHE_LIMIT = 2;
+  const STORYBOARD_SHEET_CACHE_LIMIT = Number.POSITIVE_INFINITY;
   let thumbnailPumpRunning = false;
   let cancelActiveThumbnailOperation = null;
   let pendingThumbnailRequest = null;
