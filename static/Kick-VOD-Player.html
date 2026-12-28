@@ -3364,7 +3364,7 @@
   });
   for (const event of ['seeked','loadedmetadata','play','pause']) video.addEventListener(event, () => {
     if (event === 'play') startSeekFeedbackPlaybackFollow();
-    if (event === 'pause') stopSeekFeedbackPlaybackFollow();
+    if (event === 'pause' && !seekFeedback.classList.contains('feedback')) stopSeekFeedbackPlaybackFollow();
     if (event === 'loadedmetadata') pendingSeekTarget = null;
     if (event === 'seeked' && !scrubActive && keyboardSeekTarget === null && !video.seeking && pendingSeekTarget !== null && Math.abs((Number(video.currentTime) || 0) - pendingSeekTarget) <= 0.4) pendingSeekTarget = null;
     scheduleChatRender(event === 'loadedmetadata', null, scrubActive ? 90 : 0);
