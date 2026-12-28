@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.2.0** slightly speeds up the activity chart's bottom-to-top entrance to 0.39 s while preserving its travel distance, final position and easing.
+**Version 2.2.1** shortens the activity chart's vertical entrance travel to 24 px while keeping its 0.39 s timing, easing and final position unchanged.
 
 **Version 2.1.3** changes the chat activity heatmap from bars to a smoothed YouTube-style curve with a translucent area fill, keeping the same one-second aggregation and passive canvas rendering.
 

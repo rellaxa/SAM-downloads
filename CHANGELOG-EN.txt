@@ -1,3 +1,6 @@
+2.2.1
+- Shortened the activity chart's vertical entrance travel from 27 px to 24 px. The 0.39 s duration, easing and final position are unchanged.
+
 2.2.0
 - Slightly sped up the activity chart's bottom-to-top entrance from 0.42 s to 0.39 s. Its 27 px travel distance, final position and easing remain unchanged.
 
