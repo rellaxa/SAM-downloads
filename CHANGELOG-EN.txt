@@ -1,3 +1,9 @@
+2.1.0
+- All storyboard sheets are now preloaded (up to 6 concurrent requests); the cache no longer evicts loaded sheets.
+- While the next storyboard sheet is pending, the last successfully displayed frame remains visible instead of showing a black gap.
+- Slowed the seek-bubble entrance animation from 140 to 170 ms. Timeline track geometry and animation were not changed.
+- Replaced the Channel capsule gradient with a quieter, muted slate-blue/teal palette; dimensions, spacing and position remain unchanged.
+
 2.0.9
 - Increased the Channel capsule to 50 px and its avatar to 40 px. The top, bottom and left spacing around the avatar is now equal at 5 px.
 - Added a vivid blue-to-teal gradient without an outer border. Hover changes only the gradient and shadow; capsule size and position remain fixed.
