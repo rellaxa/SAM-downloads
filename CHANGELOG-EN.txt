@@ -1,3 +1,9 @@
+2.1.1
+- Changed Channel capsules to an almost neutral graphite gradient that blends into the dark interface palette. Geometry and dimensions are unchanged.
+- During keyboard seeking, the seek bubble no longer reads its position from intermediate video.currentTime values. It follows the latest keyboardSeekTarget/pendingSeekTarget instead.
+- Added smooth RAF interpolation using one shared coordinate for the red rail and capsule. While feedback is active, timeupdate/seeked cannot overwrite the visual position, and delayed main-decoder frames do not affect its movement.
+- Capsule positioning remains translate3d with no positional CSS transition; the rigid synchronized movement is preserved without reintroducing the caterpillar effect.
+
 2.1.0
 - All storyboard sheets are now preloaded (up to 6 concurrent requests); the cache no longer evicts loaded sheets.
 - While the next storyboard sheet is pending, the last successfully displayed frame remains visible instead of showing a black gap.
