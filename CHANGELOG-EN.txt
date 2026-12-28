@@ -1,3 +1,8 @@
+2.0.8
+- Added fixed-width clickable channel capsules with the channel avatar and name inside one pill.
+- The capsule width is shared by all channel rows and constrained to the Channel cell; long names are ellipsized instead of extending into Status.
+- Added a subtle hover transition for background and shadow only. No transform, resizing, or border is used, and Status, Quality, Auto record, and Actions retain their existing layout.
+
 2.0.6
 - Removed the playback seek-capsule caterpillar lag: while feedback is visible, the capsule position is updated from media currentTime on each requestAnimationFrame, without a repeatedly restarted CSS left transition.
 - Disabled the played-rail width transition during active feedback so the capsule and rail use the same position in the same frame. Rigid-follow mode remains active through capsule collapse.
