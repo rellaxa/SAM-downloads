@@ -1,3 +1,9 @@
+2.0.2
+- The zero seek value now uses a dedicated 32×32 px circle instead of the elongated capsule geometry.
+- Fixed capsule collapse: clip-path closes exactly at the center without leaving a thin rectangular artifact.
+- Reduced seek entrance overshoot from 110% to 105%.
+- Every individual Arrow Up/Arrow Down press now restarts the volume bubble burst, even while the popup is already visible.
+
 2.0.1
 - Fixed the seek capsule shape: removed horizontal scaling that compressed the rounded end caps and made the bubble look angular.
 - The fixed rounded pill is now clipped by equal amounts on the left and right with clip-path. Its center stays fixed and the end caps remain rounded as its width changes.
