@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.1.8** speeds up the activity chart's bottom-to-top entrance to 0.42 s and reduces the speaker plus/minus artwork to 18×18 px. The 24×24 px hint containers and existing flash animation remain unchanged.
+**Version 2.1.9** slightly shortens the activity chart's vertical entrance travel (30 to 27 px) and spaces the volume plus/minus icons evenly above the slider and below the percentage capsule.
 
 **Version 2.1.3** changes the chat activity heatmap from bars to a smoothed YouTube-style curve with a translucent area fill, keeping the same one-second aggregation and passive canvas rendering.
 
