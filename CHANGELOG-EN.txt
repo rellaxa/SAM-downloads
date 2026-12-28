@@ -1,3 +1,8 @@
+2.1.6
+- Lifted the complete activity chart above the timeline, leaving approximately 4.5 px between its baseline and the upper edge of the maximum 20 px seek thumb. The hover target now extends over the chart.
+- The entrance animation moves the complete canvas upward as one layer, so every curve point moves in sync instead of peaks appearing later than the baseline.
+- Replaced the volume step "+" and "−" glyphs with the speaker icons from Issue #4. Both use the same 24×24 px container; the existing animation and visibility timer are preserved.
+
 2.1.5
 - Increased the activity chart height to 30 px; lighter three-tap smoothing preserves sharper peaks at the busiest moments and increases curve contrast.
 - Made the area gradient more visible and the curve brighter.

@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.1.5** makes the YouTube-style activity chart taller with sharper high-activity peaks and a more visible gradient. It rises from the bottom on every mouse hover over the seek rail and disappears immediately when the pointer leaves.
+**Version 2.1.6** lifts the complete activity chart above the seek rail and animates the whole canvas upward as one layer, keeping every curve point synchronized. The hover target extends over the chart. The volume step hints now use the speaker icons from Issue #4 in equal 24×24 px containers, retaining the existing flash animation.
 
 **Version 2.1.3** changes the chat activity heatmap from bars to a smoothed YouTube-style curve with a translucent area fill, keeping the same one-second aggregation and passive canvas rendering.
 
