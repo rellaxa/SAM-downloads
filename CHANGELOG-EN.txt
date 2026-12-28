@@ -1,3 +1,8 @@
+2.0.6
+- Removed the playback seek-capsule caterpillar lag: while feedback is visible, the capsule position is updated from media currentTime on each requestAnimationFrame, without a repeatedly restarted CSS left transition.
+- Disabled the played-rail width transition during active feedback so the capsule and rail use the same position in the same frame. Rigid-follow mode remains active through capsule collapse.
+- Reduced the volume bubble burst peak from 109% to 105%, preserving the rest of the animation sequence.
+
 2.0.5
 - Synchronized seek capsule center movement and width/height changes to the same 110 ms linear timing, preventing one edge from lagging when the pill moves and resizes together.
 - Restored the earlier 1.10.1 volume bubble burst animation (280 ms soft overshoot and settle).
