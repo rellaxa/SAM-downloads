@@ -210,7 +210,10 @@
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.30);
   }
   .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; }
-  .seek-capsule.feedback.zero .seek-capsule-shape::before { width:128px; height:32px; border-radius:50%; }
+  .seek-capsule.feedback.zero .seek-capsule-shape::before {
+    width:128px; height:32px; border-radius:50%;
+    transform:translate(-50%,-50%) scaleX(.25);
+  }
   .seek-capsule.entering .seek-capsule-shape { animation:seekCapsuleEntrance 140ms cubic-bezier(.16,1,.3,1) both; }
   .seek-capsule.no-size-transition .seek-capsule-shape::before { transition:none; }
   .seek-capsule.hiding { opacity:1; }
@@ -338,9 +341,9 @@
   }
   .volume-percent.burst { animation:volumePercentEntrance 140ms cubic-bezier(.16,1,.3,1) both; }
   @keyframes seekCapsuleEntrance {
-    0% { transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.25)) scaleY(0); }
-    68% { transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.25)) scaleY(1.10); }
-    100% { transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.25)) scaleY(1); }
+    0% { transform:translate(-50%,-50%) scale(0); }
+    68% { transform:translate(-50%,-50%) scale(1.10); }
+    100% { transform:translate(-50%,-50%) scale(1); }
   }
   @keyframes volumePercentEntrance {
     0% { transform:translateX(-50%) scale(0); }
