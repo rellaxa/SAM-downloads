@@ -1,8 +1,10 @@
 # Stream Archive Manager
 
-**Version 2.0.7** opens the dashboard in a normal Google Chrome tab and switches
+**Version 2.0.8** opens the dashboard in a normal Google Chrome tab and switches
 playback to HTML5 Video. Chrome owns video decoding, A/V synchronization and presentation;
 the old libmpv/OpenGL overlay is no longer used by the normal launcher.
+
+The channel list uses fixed-width, clickable avatar capsules with a subtle hover color and shadow transition. The channel capsule does not change size or position on hover; the other table columns retain their existing layout.
 
 The seek capsule is positioned with a compositor transform in pixels, updated from the same per-frame media position as the played track. This avoids repeated left-position layout transitions during playback. The volume bubble's maximum entrance overshoot is now 105%.
 
