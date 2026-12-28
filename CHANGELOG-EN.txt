@@ -1,3 +1,7 @@
+2.0.3
+- Fixed the seek capsule collapse target: it now settles at 12×12 px, matching the circular timeline thumb.
+- The capsule remains circular through the end of the symmetric collapse instead of shrinking to a zero-sized point.
+
 2.0.2
 - The zero seek value now uses a dedicated 32×32 px circle instead of the elongated capsule geometry.
 - Fixed capsule collapse: clip-path closes exactly at the center without leaving a thin rectangular artifact.
