@@ -179,10 +179,12 @@
   .seek-row.unified-seek-active .seek-capsule { transition:opacity .12s ease; }
   .seek-row.scrubbing .seek-played { transition:none; }
   .seek-capsule {
-    position:absolute; z-index:7; left:var(--seek-position,0%); top:50%;
+    position:absolute; z-index:7; left:0; top:50%;
     width:0; height:0; margin:0; padding:0; border:0;
     opacity:1; pointer-events:none;
-    transition:left .11s linear,opacity .12s ease;
+    transform:translate3d(var(--seek-position-px,0px),0,0);
+    transition:opacity .12s ease;
+    will-change:transform;
   }
   .seek-capsule-shape {
     position:absolute; left:0; top:0; display:block;
@@ -1195,15 +1197,23 @@
       if (pendingSeekPreviewFrame) queueMicrotask(processAccurateSeekPreviewFrames);
     }
   }
+  function setSeekPosition(progress) {
+    const clampedProgress = Math.max(0, Math.min(100, progress));
+    const percentage = `${clampedProgress}%`;
+    const pixelPosition = `${(seekRow.clientWidth * clampedProgress / 100).toFixed(3)}px`;
+    if (seekRow.style.getPropertyValue('--seek-position') !== percentage) {
+      seekRow.style.setProperty('--seek-position', percentage);
+    }
+    if (seekRow.style.getPropertyValue('--seek-position-px') !== pixelPosition) {
+      seekRow.style.setProperty('--seek-position-px', pixelPosition);
+    }
+  }
   function updateScrubSeekControls(target, bounds = scrubBounds) {
     if (!bounds || bounds.duration <= 0 || !Number.isFinite(target)) return;
     const progress = Math.max(0, Math.min(100, (target - bounds.start) / bounds.duration * 100));
     const sliderValue = String(Math.round(progress * 10));
     if (seekBar.value !== sliderValue) seekBar.value = sliderValue;
-    const seekPosition = `${progress}%`;
-    if (seekRow.style.getPropertyValue('--seek-position') !== seekPosition) {
-      seekRow.style.setProperty('--seek-position', seekPosition);
-    }
+    setSeekPosition(progress);
     const currentLabel = formatPlayerClock(Math.max(0, target - bounds.start));
     if ($('currentTime').textContent !== currentLabel) $('currentTime').textContent = currentLabel;
     const durationLabel = formatPlayerClock(bounds.duration);
@@ -1218,9 +1228,8 @@
     const mediaTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     const current = pendingSeekTarget !== null ? pendingSeekTarget : mediaTime;
     const progress = bounds.duration > 0 ? Math.max(0, Math.min(100, (current - bounds.start) / bounds.duration * 100)) : 0;
-    const seekPosition = `${progress}%`;
     seekBar.value = String(Math.round(progress * 10));
-    seekRow.style.setProperty('--seek-position', seekPosition);
+    setSeekPosition(progress);
     seekBar.disabled = bounds.duration <= 0;
     $('currentTime').textContent = formatPlayerClock(Math.max(0, current - bounds.start));
     durationTime.textContent = formatPlayerClock(bounds.duration);
@@ -1987,10 +1996,7 @@
     const progress = bounds.duration > 0
       ? Math.max(0, Math.min(100, (current - bounds.start) / bounds.duration * 100))
       : 0;
-    const position = `${progress}%`;
-    if (seekRow.style.getPropertyValue('--seek-position') !== position) {
-      seekRow.style.setProperty('--seek-position', position);
-    }
+    setSeekPosition(progress);
     seekFeedbackPlaybackFrame = requestAnimationFrame(updateSeekFeedbackPlaybackPosition);
   }
   function startSeekFeedbackPlaybackFollow() {
