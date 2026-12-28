@@ -1,3 +1,8 @@
+2.0.1
+- Fixed the seek capsule shape: removed horizontal scaling that compressed the rounded end caps and made the bubble look angular.
+- The fixed rounded pill is now clipped by equal amounts on the left and right with clip-path. Its center stays fixed and the end caps remain rounded as its width changes.
+- Preserved the 32×32 px zero state, text inset and one-time entrance animation.
+
 2.0.0
 - Seek capsule width now scales symmetrically from its center, keeping both edges synchronized.
 - Fixed volume bubble sizing: width follows the rendered label with constant inner padding, avoiding the large zero-to-one-digit jump and growing clearly as digits are added.
