@@ -172,7 +172,11 @@
     background:linear-gradient(to right,#ff0033 0%,#ff0033 80%,#ff2791 100%);
     box-shadow:none; transition:width .11s linear;
   }
-  .seek-row.unified-seek-active .seek-played { transition:width .11s linear; }
+  .seek-row.unified-seek-active .seek-played { transition:none; }
+  /* While keyboard feedback is visible, the playhead-follow loop updates its
+     position once per frame. Do not tween a moving target: repeated timeupdate
+     events restart CSS transitions and make the capsule trail like a caterpillar. */
+  .seek-row.unified-seek-active .seek-capsule { transition:opacity .12s ease; }
   .seek-row.scrubbing .seek-played { transition:none; }
   .seek-capsule {
     position:absolute; z-index:7; left:var(--seek-position,0%); top:50%;
@@ -347,7 +351,7 @@
   }
   @keyframes volumePercentBurst {
     0% { transform:translateX(-50%) scale(.74); }
-    54% { transform:translateX(-50%) scale(1.09); }
+    54% { transform:translateX(-50%) scale(1.05); }
     78% { transform:translateX(-50%) scale(.97); }
     100% { transform:translateX(-50%) scale(1); }
   }
@@ -1973,7 +1977,33 @@
   seekFeedbackShape.addEventListener('animationend', event => {
     if (event.animationName === 'seekCapsuleEntrance') seekFeedback.classList.remove('entering');
   });
+  let seekFeedbackPlaybackFrame = 0;
+  function updateSeekFeedbackPlaybackPosition() {
+    seekFeedbackPlaybackFrame = 0;
+    if (!seekFeedback.classList.contains('feedback') || video.paused || video.ended || scrubActive) return;
+    const bounds = mediaTimelineBounds();
+    const mediaTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const current = video.seeking && pendingSeekTarget !== null ? pendingSeekTarget : mediaTime;
+    const progress = bounds.duration > 0
+      ? Math.max(0, Math.min(100, (current - bounds.start) / bounds.duration * 100))
+      : 0;
+    const position = `${progress}%`;
+    if (seekRow.style.getPropertyValue('--seek-position') !== position) {
+      seekRow.style.setProperty('--seek-position', position);
+    }
+    seekFeedbackPlaybackFrame = requestAnimationFrame(updateSeekFeedbackPlaybackPosition);
+  }
+  function startSeekFeedbackPlaybackFollow() {
+    if (video.paused || video.ended || scrubActive ||
+        !seekFeedback.classList.contains('feedback') || seekFeedbackPlaybackFrame) return;
+    seekFeedbackPlaybackFrame = requestAnimationFrame(updateSeekFeedbackPlaybackPosition);
+  }
+  function stopSeekFeedbackPlaybackFollow() {
+    if (seekFeedbackPlaybackFrame) cancelAnimationFrame(seekFeedbackPlaybackFrame);
+    seekFeedbackPlaybackFrame = 0;
+  }
   function clearSeekFeedback(resetTotal = true) {
+    stopSeekFeedbackPlaybackFollow();
     window.clearTimeout(seekFeedbackTimer);
     window.clearTimeout(seekFeedbackHideTimer);
     seekRow.classList.remove('unified-seek-active');
@@ -1994,14 +2024,15 @@
     window.clearTimeout(seekFeedbackTimer);
     window.clearTimeout(seekFeedbackHideTimer);
     seekFeedbackTimer = window.setTimeout(() => {
-      seekRow.classList.remove('unified-seek-active');
       seekFeedback.classList.add('hiding');
       seekFeedbackSum = 0;
       seekFeedbackHideTimer = window.setTimeout(() => {
         seekFeedback.classList.remove('hiding', 'feedback', 'zero');
+        seekRow.classList.remove('unified-seek-active');
         seekFeedbackShape.style.removeProperty('--capsule-width');
         seekFeedbackValue.textContent = '';
         seekFeedbackSum = 0;
+        stopSeekFeedbackPlaybackFollow();
       }, 210);
     }, delay);
   }
@@ -2030,6 +2061,7 @@
       seekFeedback.classList.add('entering');
     }
     hideSeekCapsule(1250);
+    startSeekFeedbackPlaybackFollow();
   }
   function beginSeekScrub(event) {
     if (event.button !== 0 || event.isPrimary === false || scrubActive) return;
@@ -3265,6 +3297,8 @@
     scheduleChatRender(false, null, 120);
   });
   for (const event of ['seeked','loadedmetadata','play','pause']) video.addEventListener(event, () => {
+    if (event === 'play') startSeekFeedbackPlaybackFollow();
+    if (event === 'pause') stopSeekFeedbackPlaybackFollow();
     if (event === 'loadedmetadata') pendingSeekTarget = null;
     if (event === 'seeked' && !scrubActive && keyboardSeekTarget === null && !video.seeking && pendingSeekTarget !== null && Math.abs((Number(video.currentTime) || 0) - pendingSeekTarget) <= 0.4) pendingSeekTarget = null;
     scheduleChatRender(event === 'loadedmetadata', null, scrubActive ? 90 : 0);
