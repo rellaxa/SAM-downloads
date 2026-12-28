@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 1.10.5** opens the dashboard in a normal Google Chrome tab and switches
+**Version 2.0.0** opens the dashboard in a normal Google Chrome tab and switches
 playback to HTML5 Video. Chrome owns video decoding, A/V synchronization and presentation;
 the old libmpv/OpenGL overlay is no longer used by the normal launcher.
 
