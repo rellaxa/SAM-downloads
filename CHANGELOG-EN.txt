@@ -1,3 +1,8 @@
+2.0.9
+- Increased the Channel capsule to 50 px and its avatar to 40 px. The top, bottom and left spacing around the avatar is now equal at 5 px.
+- Added a vivid blue-to-teal gradient without an outer border. Hover changes only the gradient and shadow; capsule size and position remain fixed.
+- Increased the timeline time-bubble entrance peak from 105% to 108%.
+
 2.0.8
 - Added fixed-width clickable channel capsules with the channel avatar and name inside one pill.
 - The capsule width is shared by all channel rows and constrained to the Channel cell; long names are ellipsized instead of extending into Status.
