@@ -194,9 +194,8 @@
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.34);
     transform:translate(-50%,-50%);
     transform-origin:center;
-    transition:width .14s cubic-bezier(.2,.8,.2,1),height .14s cubic-bezier(.2,.8,.2,1),
-      border-radius .17s cubic-bezier(.2,.8,.2,1);
-    will-change:width,height;
+    transition:transform .14s cubic-bezier(.2,.8,.2,1),border-radius .17s cubic-bezier(.2,.8,.2,1);
+    will-change:transform;
   }
   .seek-capsule-value {
     position:absolute; left:50%; top:50%; width:max-content; height:auto;
@@ -206,17 +205,18 @@
     font-variant-numeric:tabular-nums; white-space:nowrap; visibility:hidden; opacity:0;
   }
   .seek-capsule.feedback .seek-capsule-shape::before {
-    width:var(--capsule-width,36px); height:32px; border-radius:999px;
+    width:128px; height:32px; border-radius:999px;
+    transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.25));
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.30);
   }
   .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; }
-  .seek-capsule.feedback.zero .seek-capsule-shape::before { width:32px; height:32px; border-radius:50%; }
+  .seek-capsule.feedback.zero .seek-capsule-shape::before { width:128px; height:32px; border-radius:50%; }
   .seek-capsule.entering .seek-capsule-shape { animation:seekCapsuleEntrance 140ms cubic-bezier(.16,1,.3,1) both; }
   .seek-capsule.no-size-transition .seek-capsule-shape::before { transition:none; }
   .seek-capsule.hiding { opacity:1; }
   .seek-capsule.hiding .seek-capsule-shape::before {
-    width:12px; height:12px; border-radius:50%;
-    transform:translate(-50%,-50%);
+    border-radius:50%;
+    transform:translate(-50%,-50%) scaleX(.09375) scaleY(.375);
   }
   .seek-capsule.hiding .seek-capsule-value { opacity:0; }
   .seek-row.scrubbing .seek-capsule { transition:none !important; }
@@ -321,7 +321,7 @@
   .volume-percent {
     /* The percentage bubble remains centered on the zero-width volume axis. */
     position:absolute; left:0; right:auto; top:75px; bottom:auto; display:flex; align-items:center; justify-content:center;
-    width:var(--volume-pill-width,48px); min-width:32px; height:32px; box-sizing:border-box; padding:0; margin:0;
+    width:var(--volume-pill-width,36px); min-width:36px; height:32px; box-sizing:border-box; padding:0; margin:0;
     transform:translateX(-50%); transform-origin:50% 50%;
     border:0 !important; outline:0 !important; border-radius:999px;
     background:linear-gradient(135deg,rgba(255,90,114,.82) 0%,rgba(255,23,68,.79) 45%,rgba(218,0,43,.82) 100%);
@@ -338,9 +338,9 @@
   }
   .volume-percent.burst { animation:volumePercentEntrance 140ms cubic-bezier(.16,1,.3,1) both; }
   @keyframes seekCapsuleEntrance {
-    0% { transform:translate(-50%,-50%) scale(0); }
-    68% { transform:translate(-50%,-50%) scale(1.10); }
-    100% { transform:translate(-50%,-50%) scale(1); }
+    0% { transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.25)) scaleY(0); }
+    68% { transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.25)) scaleY(1.10); }
+    100% { transform:translate(-50%,-50%) scaleX(var(--capsule-scale,.25)) scaleY(1); }
   }
   @keyframes volumePercentEntrance {
     0% { transform:translateX(-50%) scale(0); }
@@ -964,8 +964,9 @@
   const volumePercentMeasureContext = volumePercentMeasureCanvas.getContext('2d');
   function setVolumePercentWidth(label, current) {
     const isZero = current <= 0.001;
-    const width = isZero ? 32 : Math.max(48, Math.min(64,
-      Math.ceil(volumePercentMeasureContext.measureText(label).width + 26)));
+    // Keep a constant inset around the percentage. Width grows with rendered digits.
+    const width = isZero ? 32 : Math.max(36,
+      Math.ceil(volumePercentMeasureContext.measureText(label).width + 24));
     volumePercent.classList.toggle('zero', isZero);
     const widthValue = `${width}px`;
     if (volumePercent.style.getPropertyValue('--volume-pill-width') !== widthValue) {
@@ -984,7 +985,7 @@
     }
     const volumeLabel = String(Math.round(current * 100));
     if (volumePercent.textContent !== volumeLabel) volumePercent.textContent = volumeLabel;
-    volumePercentMeasureContext.font = '500 14px Roboto,Arial,Helvetica,sans-serif';
+    volumePercentMeasureContext.font = '500 12px Roboto,Arial,Helvetica,sans-serif';
     setVolumePercentWidth(volumeLabel, current);
     if (!volumePointerAdjusting) scheduleSaveArchiveVolume();
 
@@ -1974,15 +1975,17 @@
     window.clearTimeout(seekFeedbackHideTimer);
     seekRow.classList.remove('unified-seek-active');
     seekFeedback.classList.remove('feedback', 'zero', 'hiding', 'entering', 'no-size-transition');
-    seekFeedbackShape.style.removeProperty('--capsule-width');
+    seekFeedbackShape.style.removeProperty('--capsule-scale');
     seekFeedbackValue.textContent = '';
     if (resetTotal) seekFeedbackSum = 0;
   }
   function setSeekFeedbackWidth() {
     // Keep the text-to-edge spacing fixed; tabular numerals keep equal digit counts equal in width.
     const labelWidth = seekFeedbackValue.getBoundingClientRect().width;
-    const targetWidth = Math.ceil(labelWidth + 20);
-    seekFeedbackShape.style.setProperty('--capsule-width', `${targetWidth}px`);
+    const targetWidth = Math.min(128, Math.max(32, Math.ceil(labelWidth + 20)));
+    // A fixed-width pseudo-element is scaled from its center, so both edges move
+    // together in one transform rather than animating width from one side.
+    seekFeedbackShape.style.setProperty('--capsule-scale', String(targetWidth / 128));
   }
   function hideSeekCapsule(delay = 1250) {
     window.clearTimeout(seekFeedbackTimer);
@@ -1993,7 +1996,7 @@
       seekFeedbackSum = 0;
       seekFeedbackHideTimer = window.setTimeout(() => {
         seekFeedback.classList.remove('hiding', 'feedback', 'zero');
-        seekFeedbackShape.style.removeProperty('--capsule-width');
+        seekFeedbackShape.style.removeProperty('--capsule-scale');
         seekFeedbackValue.textContent = '';
         seekFeedbackSum = 0;
       }, 210);
