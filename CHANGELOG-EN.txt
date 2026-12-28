@@ -1,3 +1,8 @@
+2.1.5
+- Increased the activity chart height to 30 px; lighter three-tap smoothing preserves sharper peaks at the busiest moments and increases curve contrast.
+- Made the area gradient more visible and the curve brighter.
+- The chart rises from the bottom on every mouse hover over the seek rail and disappears immediately when the pointer leaves. The one-time reveal behavior has been removed.
+
 2.1.4
 - Matched the activity chart more closely to YouTube with a thin pale curve and a subtle neutral area fill.
 - The chart stays hidden until the first mouse hover over the seek rail, then reveals smoothly from bottom to top and remains visible without replaying the entrance animation.

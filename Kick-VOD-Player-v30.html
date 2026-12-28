@@ -160,18 +160,25 @@
     position:relative; left:0; display:block; flex:1 1 194px; min-width:72px; width:auto; height:38px; margin:0 10px;
     cursor:pointer; touch-action:pan-y; user-select:none;
   }
-  /* The activity chart reveals once on the first mouse hover and then remains visible. */
+  /* The activity chart rises into view on hover and vanishes immediately on exit. */
+  .seek-row::before {
+    content:""; position:absolute; z-index:0; left:0; bottom:calc(50% + 3px);
+    width:100%; height:30px; pointer-events:auto;
+  }
   .chat-activity-map {
     position:absolute; z-index:2; left:0; bottom:calc(50% + 3px);
-    display:block; width:100%; height:12px; margin:0; padding:0;
+    display:block; width:100%; height:30px; margin:0; padding:0;
     opacity:0; clip-path:inset(100% 0 0 0);
-    transition:clip-path .68s cubic-bezier(.16,1,.3,1),opacity .34s ease;
+    transition:none;
     pointer-events:none; will-change:clip-path,opacity;
   }
-  .chat-activity-map.revealed { opacity:.94; clip-path:inset(0 0 0 0); }
+  .chat-activity-map.hover-visible {
+    opacity:.96; clip-path:inset(0 0 0 0);
+    transition:clip-path .62s cubic-bezier(.16,1,.3,1),opacity .18s ease;
+  }
   .chat-activity-map[hidden] { display:none !important; }
   @media (prefers-reduced-motion: reduce) {
-    .chat-activity-map { transition:none; }
+    .chat-activity-map, .chat-activity-map.hover-visible { transition:none; }
   }
   .seek-track {
     position:absolute; z-index:1; left:0; right:0; top:50%; height:4px;
@@ -681,7 +688,7 @@
                 <canvas id="previewCanvas" width="352" height="198"></canvas>
               </div>
               <div class="timeline-preview-time" id="previewTime" hidden>0:00</div>
-              <canvas class="chat-activity-map" id="chatActivityMap" width="640" height="24" hidden aria-hidden="true"></canvas>
+              <canvas class="chat-activity-map" id="chatActivityMap" width="640" height="30" hidden aria-hidden="true"></canvas>
               <div class="seek-track" id="seekTrack" aria-hidden="true">
                 <div class="seek-played" id="seekPlayed"></div>
               </div>
@@ -786,15 +793,17 @@
   seekRow.addEventListener('pointerenter', event => {
     if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
       seekRow.classList.add('pointer-hover');
+      setChatActivityHover(true);
     }
   });
   seekRow.addEventListener('pointerleave', event => {
     if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
       seekRow.classList.remove('pointer-hover');
+      setChatActivityHover(false);
     }
   });
-  seekRow.addEventListener('pointercancel', () => seekRow.classList.remove('pointer-hover'));
-  window.addEventListener('blur', () => seekRow.classList.remove('pointer-hover'));
+  seekRow.addEventListener('pointercancel', () => { seekRow.classList.remove('pointer-hover'); setChatActivityHover(false); });
+  window.addEventListener('blur', () => { seekRow.classList.remove('pointer-hover'); setChatActivityHover(false); });
   const timelinePreview = $('timelinePreview');
   const previewCanvas = $('previewCanvas');
   const previewCtx = previewCanvas.getContext('2d', { alpha: false });
@@ -2304,15 +2313,13 @@
   const chatActivityContext = chatActivityCanvas ? chatActivityCanvas.getContext('2d', {alpha:true}) : null;
   const chatActivityBuckets = new Map();
   let chatActivityDataVersion = 0;
-  let chatActivityRevealRequested = false;
-  let chatActivityRevealed = false;
-  let chatActivityRevealFrame = 0;
+  let chatActivityHoverActive = false;
   let chatActivityLastDrawnDataVersion = -1;
   let chatActivityLastDrawnWidth = 0;
   let chatActivityLastDrawnStart = Number.NaN;
   let chatActivityLastDrawnDuration = Number.NaN;
   let chatActivityLastDrawnOffset = Number.NaN;
-  const CHAT_ACTIVITY_CANVAS_HEIGHT = 12;
+  const CHAT_ACTIVITY_CANVAS_HEIGHT = 30;
   const CHAT_ACTIVITY_MAX_BINS = 480;
   let videoObjectUrl = null;
   let liveMode = false;
@@ -2376,20 +2383,28 @@
     chatJumpLatest.classList.toggle('visible', entries.length > 0 && userScrolled);
     chatJumpLatest.setAttribute('aria-hidden', String(!(entries.length > 0 && userScrolled)));
   }
-  function requestChatActivityReveal() {
-    chatActivityRevealRequested = true;
-    revealChatActivityMapWhenReady();
+  function setChatActivityMapHidden(hidden) {
+    if (!chatActivityCanvas) return;
+    chatActivityCanvas.hidden = hidden;
+    if (hidden) {
+      chatActivityCanvas.classList.remove('hover-visible');
+    } else if (chatActivityHoverActive && !chatActivityCanvas.classList.contains('hover-visible')) {
+      // Let the canvas leave display:none before starting its entrance transition.
+      requestAnimationFrame(() => {
+        if (!chatActivityCanvas.hidden && chatActivityHoverActive) {
+          chatActivityCanvas.classList.add('hover-visible');
+        }
+      });
+    }
   }
-  function revealChatActivityMapWhenReady() {
-    if (!chatActivityRevealRequested || chatActivityRevealed ||
-        chatActivityRevealFrame || !chatActivityCanvas || chatActivityCanvas.hidden) return;
-    chatActivityRevealFrame = requestAnimationFrame(() => {
-      chatActivityRevealFrame = 0;
-      if (chatActivityRevealRequested && !chatActivityRevealed && !chatActivityCanvas.hidden) {
-        chatActivityCanvas.classList.add('revealed');
-        chatActivityRevealed = true;
-      }
-    });
+  function setChatActivityHover(active) {
+    chatActivityHoverActive = active;
+    if (!chatActivityCanvas) return;
+    if (active && !chatActivityCanvas.hidden) {
+      chatActivityCanvas.classList.add('hover-visible');
+    } else {
+      chatActivityCanvas.classList.remove('hover-visible');
+    }
   }
   function resetChatActivityBuckets(redraw = true) {
     chatActivityBuckets.clear();
@@ -2401,7 +2416,7 @@
       }
     }
     chatActivityDataVersion++;
-    chatActivityCanvas.hidden = true;
+    setChatActivityMapHidden(true);
     if (chatActivityContext) chatActivityContext.clearRect(0, 0, chatActivityCanvas.width, chatActivityCanvas.height);
     if (redraw) drawChatActivityMap(true);
   }
@@ -2440,7 +2455,7 @@
     chatActivityLastDrawnOffset = offset;
 
     if (!chatActivityBuckets.size || !(bounds.duration > 0) || videoStartMs === null) {
-      chatActivityCanvas.hidden = true;
+      setChatActivityMapHidden(true);
       return;
     }
 
@@ -2466,38 +2481,35 @@
       if (bins[index] > maxCount) maxCount = bins[index];
     }
     if (!maxCount) {
-      chatActivityCanvas.hidden = true;
+      setChatActivityMapHidden(true);
       return;
     }
 
     const cellWidth = width / binCount;
-    // A small Gaussian kernel softens individual one-second buckets while
-    // preserving broader peaks, producing the familiar most-active-moments curve.
+    // Light three-tap smoothing removes one-second noise while retaining sharp activity peaks.
     const smoothedBins = new Float64Array(binCount);
     let maxSmoothedCount = 0;
     for (let index = 0; index < binCount; index++) {
-      const left2 = bins[Math.max(0, index - 2)];
-      const left1 = bins[Math.max(0, index - 1)];
+      const left = bins[Math.max(0, index - 1)];
       const center = bins[index];
-      const right1 = bins[Math.min(binCount - 1, index + 1)];
-      const right2 = bins[Math.min(binCount - 1, index + 2)];
-      const smooth = (left2 + 4 * left1 + 6 * center + 4 * right1 + right2) / 16;
+      const right = bins[Math.min(binCount - 1, index + 1)];
+      const smooth = (left + 2 * center + right) / 4;
       smoothedBins[index] = smooth;
       if (smooth > maxSmoothedCount) maxSmoothedCount = smooth;
     }
     if (!maxSmoothedCount) {
-      chatActivityCanvas.hidden = true;
+      setChatActivityMapHidden(true);
       return;
     }
 
     const baseline = CHAT_ACTIVITY_CANVAS_HEIGHT - 0.6;
-    const maxCurveHeight = CHAT_ACTIVITY_CANVAS_HEIGHT - 1.7;
+    const maxCurveHeight = CHAT_ACTIVITY_CANVAS_HEIGHT - 1.5;
     const points = new Array(binCount);
     for (let index = 0; index < binCount; index++) {
       const intensity = Math.log1p(smoothedBins[index]) / Math.log1p(maxSmoothedCount);
       points[index] = {
         x: (index + 0.5) * cellWidth,
-        y: baseline - Math.pow(intensity, 0.72) * maxCurveHeight
+        y: baseline - Math.pow(intensity, 1.15) * maxCurveHeight
       };
     }
 
@@ -2520,26 +2532,22 @@
     chatActivityContext.lineTo(0, baseline);
     chatActivityContext.closePath();
     const areaGradient = chatActivityContext.createLinearGradient(0, 0, 0, CHAT_ACTIVITY_CANVAS_HEIGHT);
-    areaGradient.addColorStop(0, 'rgba(245,248,251,0.16)');
-    areaGradient.addColorStop(0.65, 'rgba(226,232,238,0.075)');
-    areaGradient.addColorStop(1, 'rgba(210,218,226,0.012)');
+    areaGradient.addColorStop(0, 'rgba(238,244,251,0.46)');
+    areaGradient.addColorStop(0.58, 'rgba(205,216,229,0.25)');
+    areaGradient.addColorStop(1, 'rgba(174,188,205,0.035)');
     chatActivityContext.fillStyle = areaGradient;
     chatActivityContext.fill();
 
     traceCurve();
-    chatActivityContext.strokeStyle = 'rgba(246,248,251,0.82)';
-    chatActivityContext.lineWidth = 1.15;
+    chatActivityContext.strokeStyle = 'rgba(250,252,255,0.92)';
+    chatActivityContext.lineWidth = 1.3;
     chatActivityContext.lineCap = 'round';
     chatActivityContext.lineJoin = 'round';
     chatActivityContext.stroke();
 
-    chatActivityCanvas.hidden = false;
+    setChatActivityMapHidden(false);
     chatActivityCanvas.title = `Chat activity: ${visibleEvents.toLocaleString('en-US')} events in the visible timeline. Higher peaks indicate busier moments.`;
-    revealChatActivityMapWhenReady();
   }
-  // The first mouse hover reveals the map. The one-shot listener and persistent
-  // class keep it visible afterwards without replaying the entrance animation.
-  seekRow.addEventListener('mouseenter', requestChatActivityReveal, {once:true});
   if (typeof ResizeObserver === 'function') {
     const chatActivityResizeObserver = new ResizeObserver(() => drawChatActivityMap(true));
     chatActivityResizeObserver.observe(seekRow);

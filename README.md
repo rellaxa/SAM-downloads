@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.1.4** keeps the YouTube-style activity chart hidden until the first mouse hover over the seek rail, then reveals it smoothly from bottom to top and leaves it visible. The curve and translucent fill use subtle neutral tones closer to the reference.
+**Version 2.1.5** makes the YouTube-style activity chart taller with sharper high-activity peaks and a more visible gradient. It rises from the bottom on every mouse hover over the seek rail and disappears immediately when the pointer leaves.
 
 **Version 2.1.3** changes the chat activity heatmap from bars to a smoothed YouTube-style curve with a translucent area fill, keeping the same one-second aggregation and passive canvas rendering.
 
