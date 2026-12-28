@@ -160,7 +160,7 @@
     position:relative; left:0; display:block; flex:1 1 194px; min-width:72px; width:auto; height:38px; margin:0 10px;
     cursor:pointer; touch-action:pan-y; user-select:none;
   }
-  /* Chat activity is a passive histogram above the rail; it never handles seek input. */
+  /* Chat activity is a passive smoothed area chart above the rail; it never handles seek input. */
   .chat-activity-map {
     position:absolute; z-index:2; left:0; bottom:calc(50% + 3px);
     display:block; width:100%; height:12px; margin:0; padding:0;
@@ -2447,22 +2447,70 @@
     }
 
     const cellWidth = width / binCount;
+    // A small Gaussian kernel softens individual one-second buckets while
+    // preserving broader peaks, producing the familiar most-active-moments curve.
+    const smoothedBins = new Float64Array(binCount);
+    let maxSmoothedCount = 0;
     for (let index = 0; index < binCount; index++) {
-      const count = bins[index];
-      if (!count) continue;
-      const intensity = Math.log1p(count) / Math.log1p(maxCount);
-      const barHeight = 1.4 + Math.pow(intensity, 0.72) * 8.6;
-      const barWidth = Math.max(1, cellWidth * 0.68);
-      const x = index * cellWidth + (cellWidth - barWidth) / 2;
-      const alpha = 0.18 + intensity * 0.68;
-      const red = 82 + Math.round(intensity * 48);
-      const green = 132 + Math.round(intensity * 62);
-      const blue = 171 + Math.round(intensity * 70);
-      chatActivityContext.fillStyle = `rgba(${red},${green},${blue},${alpha.toFixed(3)})`;
-      chatActivityContext.fillRect(x, CHAT_ACTIVITY_CANVAS_HEIGHT - barHeight, barWidth, barHeight);
+      const left2 = bins[Math.max(0, index - 2)];
+      const left1 = bins[Math.max(0, index - 1)];
+      const center = bins[index];
+      const right1 = bins[Math.min(binCount - 1, index + 1)];
+      const right2 = bins[Math.min(binCount - 1, index + 2)];
+      const smooth = (left2 + 4 * left1 + 6 * center + 4 * right1 + right2) / 16;
+      smoothedBins[index] = smooth;
+      if (smooth > maxSmoothedCount) maxSmoothedCount = smooth;
     }
+    if (!maxSmoothedCount) {
+      chatActivityCanvas.hidden = true;
+      return;
+    }
+
+    const baseline = CHAT_ACTIVITY_CANVAS_HEIGHT - 0.6;
+    const maxCurveHeight = CHAT_ACTIVITY_CANVAS_HEIGHT - 1.7;
+    const points = new Array(binCount);
+    for (let index = 0; index < binCount; index++) {
+      const intensity = Math.log1p(smoothedBins[index]) / Math.log1p(maxSmoothedCount);
+      points[index] = {
+        x: (index + 0.5) * cellWidth,
+        y: baseline - Math.pow(intensity, 0.72) * maxCurveHeight
+      };
+    }
+
+    const traceCurve = () => {
+      chatActivityContext.beginPath();
+      chatActivityContext.moveTo(0, points[0].y);
+      for (let index = 0; index < points.length - 1; index++) {
+        const current = points[index];
+        const next = points[index + 1];
+        const middleX = (current.x + next.x) / 2;
+        const middleY = (current.y + next.y) / 2;
+        chatActivityContext.quadraticCurveTo(current.x, current.y, middleX, middleY);
+      }
+      const last = points[points.length - 1];
+      chatActivityContext.quadraticCurveTo(last.x, last.y, width, last.y);
+    };
+
+    traceCurve();
+    chatActivityContext.lineTo(width, baseline);
+    chatActivityContext.lineTo(0, baseline);
+    chatActivityContext.closePath();
+    const areaGradient = chatActivityContext.createLinearGradient(0, 0, 0, CHAT_ACTIVITY_CANVAS_HEIGHT);
+    areaGradient.addColorStop(0, 'rgba(102,169,215,0.34)');
+    areaGradient.addColorStop(0.65, 'rgba(80,145,192,0.19)');
+    areaGradient.addColorStop(1, 'rgba(66,124,166,0.025)');
+    chatActivityContext.fillStyle = areaGradient;
+    chatActivityContext.fill();
+
+    traceCurve();
+    chatActivityContext.strokeStyle = 'rgba(132,190,228,0.72)';
+    chatActivityContext.lineWidth = 1.15;
+    chatActivityContext.lineCap = 'round';
+    chatActivityContext.lineJoin = 'round';
+    chatActivityContext.stroke();
+
     chatActivityCanvas.hidden = false;
-    chatActivityCanvas.title = `Chat activity: ${visibleEvents.toLocaleString('en-US')} events in the visible timeline. Taller and brighter bars indicate busier moments.`;
+    chatActivityCanvas.title = `Chat activity: ${visibleEvents.toLocaleString('en-US')} events in the visible timeline. Higher peaks indicate busier moments.`;
   }
   if (typeof ResizeObserver === 'function') {
     const chatActivityResizeObserver = new ResizeObserver(() => drawChatActivityMap(true));

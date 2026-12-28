@@ -1,3 +1,7 @@
+2.1.3
+- Replaced the chat activity bars with a smooth curve and translucent gradient area fill, inspired by YouTube's “Most replayed” chart.
+- Adjacent one-second buckets are softened with a small Gaussian filter while preserving larger activity peaks. Message counting, live updates and seek mechanics are unchanged.
+
 2.1.2
 - Added a chat activity heatmap to the timeline; bar height and brightness indicate message density over time.
 - Messages are grouped into in-memory one-second buckets and rendered in a single canvas layer instead of creating one DOM node per event. New Live DVR messages are added incrementally.

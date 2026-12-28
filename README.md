@@ -1,5 +1,7 @@
 # Stream Archive Manager
 
+**Version 2.1.3** changes the chat activity heatmap from bars to a smoothed YouTube-style curve with a translucent area fill, keeping the same one-second aggregation and passive canvas rendering.
+
 **Version 2.1.2** adds a chat activity heatmap to the player timeline. Message density is grouped into one-second buckets and drawn on a passive canvas layer; live chat updates incrementally, and the map does not participate in seeking.
 
 **Version 2.1.1** opens the dashboard in a normal Google Chrome tab and switches
