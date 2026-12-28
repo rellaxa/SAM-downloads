@@ -1,3 +1,6 @@
+2.2.0
+- Slightly sped up the activity chart's bottom-to-top entrance from 0.42 s to 0.39 s. Its 27 px travel distance, final position and easing remain unchanged.
+
 2.1.9
 - Slightly shortened the activity chart's vertical entrance travel from 30 px to 27 px by changing its initial offset to 90%; the settled position and 0.42 s timing are unchanged.
 - Repositioned the volume step icons with equal 6 px gaps: plus above the slider rail and minus below the percentage capsule. Desktop and compact layouts are aligned separately.
