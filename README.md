@@ -1,10 +1,10 @@
 # Stream Archive Manager
 
-**Version 2.0.5** opens the dashboard in a normal Google Chrome tab and switches
+**Version 2.0.6** opens the dashboard in a normal Google Chrome tab and switches
 playback to HTML5 Video. Chrome owns video decoding, A/V synchronization and presentation;
 the old libmpv/OpenGL overlay is no longer used by the normal launcher.
 
-The seek capsule's center-position and width transitions now use the same 110 ms linear timing, keeping the pill rigid while it moves. The older volume feedback animation and gesture handling are restored: one burst per physical arrow-key press, with no bursts on key-repeat while held.
+While playback feedback is visible, the seek capsule follows the media clock on each animation frame without restarting CSS position transitions, so the pill and playhead move as one rigid shape. The volume bubble's maximum entrance overshoot is now 105%.
 
 On Windows 11 x64, install Python 3.10+ and Google Chrome, then start
 `Start-Stream-Archive-Manager.bat`. The app uses the configured `chrome_path`
