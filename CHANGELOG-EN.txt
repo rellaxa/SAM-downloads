@@ -1,3 +1,9 @@
+2.0.5
+- Synchronized seek capsule center movement and width/height changes to the same 110 ms linear timing, preventing one edge from lagging when the pill moves and resizes together.
+- Restored the earlier 1.10.1 volume bubble burst animation (280 ms soft overshoot and settle).
+- Arrow Up/Down now trigger a burst only on the initial keydown; key-repeat while held continues changing volume without replaying the burst. Mouse-wheel changes produce one burst per gesture.
+- Kept content-based volume sizing and aligned canvas measurement with the bubble's actual 14 px font.
+
 2.0.4
 - Removed clip-path from the seek capsule geometry; it caused rectangular intermediate frames during collapse.
 - Restored real width/height transitions on a center-anchored pseudo-element with a constant border-radius:999px. Both edges move around a fixed center.
