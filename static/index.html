@@ -819,6 +819,39 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
 }
 
 
+
+/* 2.0.8: fixed-width channel capsules. Only the Channel cell is restyled;
+   the Status, Quality, Auto record and Actions columns keep their geometry. */
+.channel-table .channel-identity {
+  display:flex; align-items:center; width:100%; min-width:0; gap:0;
+}
+.channel-table .channel-pill-link {
+  display:flex; align-items:center; gap:10px;
+  box-sizing:border-box; width:100%; min-width:0; max-width:100%; height:44px;
+  padding:0 10px; overflow:hidden; border:0; border-radius:999px;
+  background:linear-gradient(180deg,#222c38 0%,#1a232e 100%);
+  color:#e8eef6; text-decoration:none; white-space:nowrap;
+  box-shadow:inset 0 1px rgba(255,255,255,.035),0 2px 6px rgba(0,0,0,.18);
+  transition:background .18s ease,color .18s ease,box-shadow .18s ease;
+}
+.channel-table .channel-pill-link:hover {
+  background:linear-gradient(180deg,#2c3b4b 0%,#202d3a 100%);
+  color:#fff; text-decoration:none;
+  box-shadow:inset 0 1px rgba(255,255,255,.05),0 4px 11px rgba(0,0,0,.24);
+}
+.channel-table .channel-pill-link:focus-visible {
+  outline:2px solid #6faee3; outline-offset:2px;
+}
+.channel-table .channel-pill-link .streamer-avatar,
+.channel-table .channel-pill-link .streamer-avatar-fallback {
+  width:34px; height:34px; flex:0 0 34px; margin:0;
+}
+.channel-table .channel-pill-name {
+  display:block; flex:1 1 auto; min-width:0; overflow:hidden;
+  color:inherit; font-size:13px; font-weight:700; line-height:1.2;
+  text-overflow:ellipsis; white-space:nowrap;
+}
+
 </style>
 </head>
 <body>
@@ -1104,7 +1137,7 @@ function renderChannels(targetId,rows){
       const checkedClock=checkedAt?checkedAt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'--:--';
       const checkedTitle=checkedAt?`Checked: ${checkedAt.toLocaleString('en-GB')}`:'Waiting for check';
       return `<tr>
-        <td class="channel-cell"><div class="channel-identity">${r.avatar_url?`<img class="streamer-avatar" src="${esc(r.avatar_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">`:''}<span class="streamer-avatar-fallback" style="${r.avatar_url?'':'display:grid'}">${esc(String(r.name||'?').slice(0,1).toUpperCase())}</span><a class="channel-name channel-name-link" title="Open ${esc(r.name)} on ${platform.label}" href="https://${platform.host}/${encodeURIComponent(r.name)}" target="_blank" rel="noreferrer">${esc(r.name)}</a></div></td>
+        <td class="channel-cell"><div class="channel-identity"><a class="channel-pill-link" title="Open ${esc(r.name)} on ${platform.label}" href="https://${platform.host}/${encodeURIComponent(r.name)}" target="_blank" rel="noreferrer">${r.avatar_url?`<img class="streamer-avatar" src="${esc(r.avatar_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">`:''}<span class="streamer-avatar-fallback" style="${r.avatar_url?'':'display:grid'}">${esc(String(r.name||'?').slice(0,1).toUpperCase())}</span><span class="channel-pill-name">${esc(r.name)}</span></a></div></td>
         <td class="status-cell"><div class="status-line">${statusBadge(r)}<span class="status-detail small muted" title="${esc(checkedTitle)}" aria-label="${esc(checkedTitle)}">${checkedClock}</span></div>${r.last_error?`<span class="status-detail small" title="${esc(r.last_error)}" style="color:#ff9da5">${esc(r.last_error)}</span>`:''}</td>
         <td class="quality-cell">${(()=>{const q=qualityOptionsForChannel(r);return `<select class="quality-select" data-quality="${esc(ref)}" title="${esc(q.title)}" ${q.disabled?'disabled':''}>${q.html}</select>`;})()}</td>
         <td><div class="channel-toggles"><label class="auto-toggle auto-toggle-auto"><input type="checkbox" data-auto="${esc(ref)}" ${r.auto_record?'checked':''}><span class="toggle-track" aria-hidden="true"></span><span class="toggle-label">Auto</span></label></div></td>
