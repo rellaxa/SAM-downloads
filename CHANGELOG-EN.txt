@@ -1,3 +1,7 @@
+2.1.8
+- Sped up the activity chart's bottom-to-top entrance from 0.54 s to 0.42 s; the complete chart still moves as one layer.
+- Reduced the speaker plus/minus artwork from 21×21 px to 18×18 px. The 24×24 px hint containers and existing flash animation are unchanged.
+
 2.1.7
 - Slightly sped up the activity chart's bottom-to-top entrance from 0.62 s to 0.54 s; the full chart still moves as one layer.
 - Reduced the speaker plus/minus artwork from 24×24 px to 21×21 px while keeping the 24×24 px hint containers and the original flash animation.
