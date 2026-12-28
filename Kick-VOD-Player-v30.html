@@ -1226,10 +1226,13 @@
     }
     const bounds = mediaTimelineBounds();
     const mediaTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-    const current = pendingSeekTarget !== null ? pendingSeekTarget : mediaTime;
+    const current = keyboardSeekTarget !== null ? keyboardSeekTarget :
+      (pendingSeekTarget !== null ? pendingSeekTarget : mediaTime);
     const progress = bounds.duration > 0 ? Math.max(0, Math.min(100, (current - bounds.start) / bounds.duration * 100)) : 0;
     seekBar.value = String(Math.round(progress * 10));
-    setSeekPosition(progress);
+    // During keyboard seek, the RAF position controller is the sole writer for
+    // both the played rail and capsule. Decoded intermediate frames cannot pull it backwards.
+    if (!seekFeedback.classList.contains('feedback')) setSeekPosition(progress);
     seekBar.disabled = bounds.duration <= 0;
     $('currentTime').textContent = formatPlayerClock(Math.max(0, current - bounds.start));
     durationTime.textContent = formatPlayerClock(bounds.duration);
@@ -2015,26 +2018,55 @@
     if (event.animationName === 'seekCapsuleEntrance') seekFeedback.classList.remove('entering');
   });
   let seekFeedbackPlaybackFrame = 0;
+  let seekFeedbackDisplayProgress = null;
+  let seekFeedbackLastFrameAt = 0;
+  const SEEK_FEEDBACK_POSITION_RESPONSE_MS = 58;
   function updateSeekFeedbackPlaybackPosition() {
     seekFeedbackPlaybackFrame = 0;
-    if (!seekFeedback.classList.contains('feedback') || video.paused || video.ended || scrubActive) return;
+    if (!seekFeedback.classList.contains('feedback') || scrubActive) return;
     const bounds = mediaTimelineBounds();
     const mediaTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-    const current = video.seeking && pendingSeekTarget !== null ? pendingSeekTarget : mediaTime;
-    const progress = bounds.duration > 0
+    // Prefer the requested keyboard destination, not currentTime while the
+    // main decoder is presenting intermediate keyframes from a long seek.
+    const current = keyboardSeekTarget !== null ? keyboardSeekTarget :
+      (pendingSeekTarget !== null ? pendingSeekTarget : mediaTime);
+    const targetProgress = bounds.duration > 0
       ? Math.max(0, Math.min(100, (current - bounds.start) / bounds.duration * 100))
       : 0;
-    setSeekPosition(progress);
+    const now = performance.now();
+    const elapsed = seekFeedbackLastFrameAt > 0
+      ? Math.max(0, Math.min(50, now - seekFeedbackLastFrameAt))
+      : 16.667;
+    seekFeedbackLastFrameAt = now;
+    if (seekFeedbackDisplayProgress === null) {
+      const currentPosition = Number.parseFloat(seekRow.style.getPropertyValue('--seek-position'));
+      seekFeedbackDisplayProgress = Number.isFinite(currentPosition) ? currentPosition : targetProgress;
+    }
+    const response = 1 - Math.exp(-elapsed / SEEK_FEEDBACK_POSITION_RESPONSE_MS);
+    seekFeedbackDisplayProgress += (targetProgress - seekFeedbackDisplayProgress) * response;
+    if (Math.abs(targetProgress - seekFeedbackDisplayProgress) < 0.01) {
+      seekFeedbackDisplayProgress = targetProgress;
+    }
+    // Both the red rail and capsule receive this exact same interpolated value.
+    // The capsule still uses translate3d with no positional CSS transition, so
+    // it remains a rigid shape and cannot regress into the old caterpillar effect.
+    setSeekPosition(seekFeedbackDisplayProgress);
     seekFeedbackPlaybackFrame = requestAnimationFrame(updateSeekFeedbackPlaybackPosition);
   }
   function startSeekFeedbackPlaybackFollow() {
-    if (video.paused || video.ended || scrubActive ||
-        !seekFeedback.classList.contains('feedback') || seekFeedbackPlaybackFrame) return;
+    if (scrubActive || !seekFeedback.classList.contains('feedback') || seekFeedbackPlaybackFrame) return;
+    if (seekFeedbackDisplayProgress === null) {
+      const currentPosition = Number.parseFloat(seekRow.style.getPropertyValue('--seek-position'));
+      seekFeedbackDisplayProgress = Number.isFinite(currentPosition) ? currentPosition : 0;
+    }
+    seekFeedbackLastFrameAt = performance.now();
     seekFeedbackPlaybackFrame = requestAnimationFrame(updateSeekFeedbackPlaybackPosition);
   }
   function stopSeekFeedbackPlaybackFollow() {
     if (seekFeedbackPlaybackFrame) cancelAnimationFrame(seekFeedbackPlaybackFrame);
     seekFeedbackPlaybackFrame = 0;
+    seekFeedbackDisplayProgress = null;
+    seekFeedbackLastFrameAt = 0;
   }
   function clearSeekFeedback(resetTotal = true) {
     stopSeekFeedbackPlaybackFollow();
