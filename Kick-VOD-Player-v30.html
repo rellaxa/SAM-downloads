@@ -1898,12 +1898,9 @@
     // Native mode already gets that frame from libmpv; its hidden decoder is
     // only a lower-rate source for the small hover card.
     if (scrubActive && !window.__SAM_NATIVE_MODE) {
-      if ((liveMode && liveThumbnailUrl) || storyboardFrame !== null) {
-        queueAccurateSeekPreviewFrame(targetTime, 'scrub');
-      } else {
-        sequence = ++thumbnailRequestSequence;
-        queueAccurateSeekPreviewFrame(targetTime, 'scrub', {token, sequence});
-      }
+      // Preserve the full-resolution seek-frame overlay, but do not pass a
+      // thumbnail target into the small hover card when no storyboard exists.
+      queueAccurateSeekPreviewFrame(targetTime, 'scrub');
     }
 
     // Dedupe before queueing native thumbnail work. Otherwise every pointer
@@ -1912,10 +1909,6 @@
     if (key === lastTimelinePreviewKey) return;
     lastTimelinePreviewKey = key;
 
-    if (scrubActive && window.__SAM_NATIVE_MODE && !liveMode && storyboardFrame === null) {
-      sequence = ++thumbnailRequestSequence;
-      queueThumbnailFrame(targetTime, key, token, sequence);
-    }
     if (!sequence) sequence = ++thumbnailRequestSequence;
     // A VOD without a generated storyboard uses a stable black hover card.
     // Pointer position and time are already updated independently above; do not
