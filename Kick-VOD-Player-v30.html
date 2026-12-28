@@ -1995,7 +1995,7 @@
       seekFeedbackSum = 0;
       seekFeedbackHideTimer = window.setTimeout(() => {
         seekFeedback.classList.remove('hiding', 'feedback', 'zero');
-        seekFeedbackShape.style.removeProperty('--capsule-inset');
+        seekFeedbackShape.style.removeProperty('--capsule-width');
         seekFeedbackValue.textContent = '';
         seekFeedbackSum = 0;
       }, 210);
