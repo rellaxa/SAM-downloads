@@ -189,13 +189,13 @@
   /* The red seek pill expands from the playhead itself, without scaling a fixed-width rectangle. */
   .seek-capsule-shape::before {
     content:""; position:absolute; left:50%; top:50%; display:block;
-    width:12px; height:12px; border:0; border-radius:50%;
+    width:12px; height:12px; border:0; border-radius:999px;
     background:linear-gradient(135deg,#ff5a72 0%,#ff1744 42%,#e6002d 100%);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.34);
     transform:translate(-50%,-50%);
     transform-origin:center;
-    transition:clip-path .14s cubic-bezier(.2,.8,.2,1),border-radius .17s cubic-bezier(.2,.8,.2,1);
-    will-change:clip-path;
+    transition:width .14s cubic-bezier(.2,.8,.2,1),height .14s cubic-bezier(.2,.8,.2,1);
+    will-change:width,height;
   }
   .seek-capsule-value {
     position:absolute; left:50%; top:50%; width:max-content; height:auto;
@@ -205,24 +205,21 @@
     font-variant-numeric:tabular-nums; white-space:nowrap; visibility:hidden; opacity:0;
   }
   .seek-capsule.feedback .seek-capsule-shape::before {
-    width:128px; height:32px; border-radius:999px;
+    width:var(--capsule-width,32px); height:32px; border-radius:999px;
     transform:translate(-50%,-50%);
-    clip-path:inset(0 var(--capsule-inset,46px) 0 round 999px);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 1px 3px rgba(0,0,0,.30);
   }
   .seek-capsule.feedback .seek-capsule-value { visibility:visible; opacity:1; }
   .seek-capsule.feedback.zero .seek-capsule-shape::before {
-    width:32px; height:32px; border-radius:50%;
+    width:32px; height:32px; border-radius:999px;
     transform:translate(-50%,-50%);
-    clip-path:none;
   }
   .seek-capsule.entering .seek-capsule-shape { animation:seekCapsuleEntrance 140ms cubic-bezier(.16,1,.3,1) both; }
   .seek-capsule.no-size-transition .seek-capsule-shape::before { transition:none; }
   .seek-capsule.hiding { opacity:1; }
   .seek-capsule.feedback.hiding .seek-capsule-shape::before {
-    border-radius:999px;
+    width:12px; height:12px; border-radius:999px;
     transform:translate(-50%,-50%);
-    clip-path:inset(10px 58px round 50%);
   }
   .seek-capsule.hiding .seek-capsule-value { opacity:0; }
   .seek-row.scrubbing .seek-capsule { transition:none !important; }
@@ -1977,7 +1974,7 @@
     window.clearTimeout(seekFeedbackHideTimer);
     seekRow.classList.remove('unified-seek-active');
     seekFeedback.classList.remove('feedback', 'zero', 'hiding', 'entering', 'no-size-transition');
-    seekFeedbackShape.style.removeProperty('--capsule-inset');
+    seekFeedbackShape.style.removeProperty('--capsule-width');
     seekFeedbackValue.textContent = '';
     if (resetTotal) seekFeedbackSum = 0;
   }
@@ -1985,10 +1982,9 @@
     // Keep the text-to-edge spacing fixed; tabular numerals keep equal digit counts equal in width.
     const labelWidth = seekFeedbackValue.getBoundingClientRect().width;
     const targetWidth = Math.min(128, Math.max(32, Math.ceil(labelWidth + 20)));
-    // Clip equal amounts from both sides of a fixed-width, fully rounded pill.
-    // This keeps the center fixed and preserves the end-cap radius at every width.
-    const inset = (128 - targetWidth) / 2;
-    seekFeedbackShape.style.setProperty('--capsule-inset', `${inset}px`);
+    // The pseudo-element is anchored at 50% and translated by -50% of its
+    // own width, so changing width keeps both edges moving symmetrically.
+    seekFeedbackShape.style.setProperty('--capsule-width', `${targetWidth}px`);
   }
   function hideSeekCapsule(delay = 1250) {
     window.clearTimeout(seekFeedbackTimer);
