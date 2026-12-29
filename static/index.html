@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stream Archive Manager 2.3.6</title>
+<title>Stream Archive Manager 2.3.7</title>
 <link rel="icon" type="image/svg+xml" href="/static/stream-archive-icon.svg">
 <style>
 :root{color-scheme:dark;--bg:#0b0d11;--panel:#141820;--panel2:#1a202a;--line:#29313d;--text:#eef2f7;--muted:#929daa;--green:#32c48d;--red:#f16e79;--yellow:#e4b45c;--blue:#48a0f4;--shadow:0 12px 35px #0005}
@@ -183,8 +183,8 @@
 .channel-table .row-actions .record-action::after { content:""; position:absolute; inset:1px; z-index:-1; border-radius:inherit; border:1px solid #ffffff25; }
 .channel-table .row-actions .record-action:hover:not(:disabled) { background:linear-gradient(112deg,#ff7a8d 0%,#f64262 48%,#db1c48 100%); border-color:#ffabb6; color:#fff; box-shadow:0 4px 16px #ec315355,inset 0 1px #ffffff77,inset 0 -1px #8e0c2d55; }
 .channel-table .row-actions .record-action:disabled { filter:saturate(.55); opacity:.5; box-shadow:inset 0 1px #ffffff35; }
-.channel-table .row-actions .record-action.record-action-muted { border-color:#aab3be; color:#f0f3f6; background:linear-gradient(112deg,#aeb7c1 0%,#8793a0 48%,#687584 100%); text-shadow:0 1px 1px #30394466; box-shadow:0 2px 7px #0002,inset 0 1px #ffffff77,inset 0 -1px #4c596755; }
-.channel-table .row-actions .record-action.record-action-muted:disabled { opacity:.82; filter:none; cursor:not-allowed; }
+.channel-table .row-actions .record-action.record-action-muted { border-color:#828d99; color:#d8dde3; background:linear-gradient(112deg,#8b96a2 0%,#747f8c 48%,#5f6b78 100%); text-shadow:0 1px 1px #30394466; box-shadow:0 1px 4px #0002,inset 0 1px #ffffff55,inset 0 -1px #4c596755; }
+.channel-table .row-actions .record-action.record-action-muted:disabled { opacity:.62; filter:saturate(.42); cursor:not-allowed; }
 .channel-table .row-actions .rec-mark { width:13px; height:13px; flex:0 0 13px; display:grid; place-items:center; border:1.5px solid #ffffffd9; border-radius:50%; box-shadow:0 0 0 2px #ffffff24; }
 .channel-table .row-actions .rec-mark::after { content:""; width:5px; height:5px; border-radius:50%; background:#fff; box-shadow:0 0 5px #fff9; }
 .channel-table .row-actions .stop-action { width:84px; background:linear-gradient(180deg,#482932,#332029); border-color:#70404b; color:#ffb5bd; }
@@ -204,21 +204,27 @@
 
 .channel-table .row-actions .action-button:focus-visible { outline:2px solid #78baff; outline-offset:2px; }
 .platform-empty { padding:15px 13px !important; color:#818e9e; font-size:12px; text-align:left; }
-.platform-divider td { height:auto; padding:9px 13px; background:#171e27; color:#d5dde7; font-weight:700; font-size:11px; letter-spacing:.35px; border-top:1px solid #354151; }
-.platform-divider .platform-count { float:right; color:#8995a4; font-weight:500; }
+.platform-divider td {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  height:auto; padding:7px 13px; background:#171e27; color:#d5dde7;
+  font-weight:700; font-size:11px; letter-spacing:.35px; border-top:1px solid #354151;
+}
 .platform-disclosure {
-  display:inline-flex; align-items:center; justify-content:center; gap:8px;
-  min-height:32px; padding:6px 12px; border:0; border-radius:999px;
+  display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; gap:7px;
+  min-height:26px; margin-left:auto; padding:3px 9px; border:0; border-radius:999px;
   background:#202833; color:#aeb9c7; font-size:11px; font-weight:700;
-  line-height:1.35; text-align:left; box-shadow:none; cursor:pointer;
+  line-height:1.25; text-align:center; box-shadow:none; cursor:pointer;
   transition:background .15s,color .15s;
 }
 .platform-disclosure:hover,.platform-disclosure:focus-visible {
   border:0; background:#2b3543; color:#eaf3ff; outline:none; box-shadow:none;
 }
+.platform-disclosure .platform-count {
+  color:inherit; font-size:11px; font-weight:650; letter-spacing:0; white-space:nowrap;
+}
 .platform-disclosure-arrow {
-  width:15px; height:15px; flex:0 0 15px; fill:none;
-  stroke:#9eacbd; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+  width:14px; height:14px; flex:0 0 14px; fill:none;
+  stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
   transform:rotate(-90deg); transition:transform .18s ease;
 }
 .platform-disclosure[aria-expanded="true"] .platform-disclosure-arrow { transform:rotate(0); }
@@ -871,7 +877,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
 }
 
 
-/* 2.3.6: compact rectangular platform picker, wider blue Add channel control. */
+/* 2.3.7: compact rectangular platform picker, wider blue Add channel control. */
 .form-grid { grid-template-columns:156px minmax(190px,1fr) 190px; gap:12px; }
 .platform-picker { position:relative; display:block; width:156px; min-width:156px; }
 .platform-picker-icon { position:absolute; z-index:2; left:10px; top:50%; display:grid; place-items:center; width:18px; height:18px; transform:translateY(-50%); pointer-events:none; }
@@ -1031,7 +1037,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
       </div></section>
       <section class="panel"><div class="panel-head"><h2>Detected components</h2></div><div class="panel-body"><div class="tool-list" id="settingsTools"></div></div></section>
     </section>
-    <div class="footnote">Stream Archive Manager 2.3.6 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
+    <div class="footnote">Stream Archive Manager 2.3.7 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
   </main>
 </div>
 <div class="toast" id="toast"></div>
@@ -1202,7 +1208,7 @@ function renderChannels(targetId,rows){
     const groupRows=sortChannelRows(rows.filter(row=>(row.platform||'kick')===platform.key));
     const count=groupRows.length;
     const collapsed=collapsedChannelPlatforms.has(platform.key);
-    const divider=`<tr class="platform-divider"><td colspan="5"><button type="button" class="platform-disclosure" data-platform-collapse="${platform.key}" aria-expanded="${!collapsed}" title="${collapsed?'Expand':'Collapse'} ${platform.label} channels"><svg class="platform-disclosure-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="platform-label">${platform.icon}<span>${platform.label}</span></span></button><span class="platform-count">${count} ${count===1?'channel':'channels'}</span></td></tr>`;
+    const divider=`<tr class="platform-divider"><td colspan="5"><span class="platform-label">${platform.icon}<span>${platform.label}</span></span><button type="button" class="platform-disclosure" data-platform-collapse="${platform.key}" aria-expanded="${!collapsed}" title="${collapsed?'Expand':'Collapse'} ${platform.label} channels"><span class="platform-count">${count} ${count===1?'channel':'channels'}</span><svg class="platform-disclosure-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button></td></tr>`;
     if(collapsed) return divider;
     if(!count) return `${divider}<tr><td colspan="5" class="platform-empty">No ${platform.label} channels yet.</td></tr>`;
     return divider+groupRows.map(r=>{

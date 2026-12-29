@@ -1,5 +1,7 @@
 # Stream Archive Manager
 
+**Version 2.3.7** further dims offline REC controls, moves each platform's channel count into a compact collapse capsule on the right, hides the divider handle until hover when chat is collapsed, and fine-tunes the timeline timers and centered Fullscreen control. Merge now probes source parts concurrently (the video remains stream-copied, so NVDEC does not apply). Storyboard uses NVDEC with CUDA downscaling where supported, multi-threaded CPU filtering/encoding, and automatic NVDEC/software fallbacks.
+
 **Version 2.3.6** adds an opaque red gradient splitter with a 12 px width and double the previous height. Dragging is limited vertically to the visible handle; the chat can be collapsed by releasing within the shrinking preview panel and restored from the right edge. Preparing is green, offline REC controls are muted and disabled, and each platform group in Channels can be collapsed.
 
 **Version 2.3.5** fixes the splitter indicator alignment: the pixel-snapped coordinate represents its center, so the 10 px bar is centered over the three grip dots again.

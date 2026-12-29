@@ -1,3 +1,9 @@
+2.3.7
+- Dimmed disabled REC controls for offline channels further. Moved platform collapse capsules to the right-hand side and placed the channel count inside each shorter capsule without changing platform favicon or label sizing.
+- In collapsed-chat mode, hide the divider and grip until the pointer hovers or focuses the restore handle. Moved the current and duration timers 3 px closer to the seek track without shifting neighboring controls, and centered Fullscreen with equal spacing between the duration timer and Mute.
+- Merge now probes source archives concurrently (up to four FFprobe workers) and reuses the same probe result for stream compatibility and any missing duration. The actual video merge remains FFmpeg stream copy, so there is no video decode or encode stage for NVDEC to accelerate.
+- Storyboard now prefers NVDEC plus CUDA downscaling to 320x180, then falls back to NVDEC with CPU filters, then software decoding. FFmpeg filter and encoder threading are enabled up to eight threads. The selected processing mode is stored in storyboard metadata and the manager log.
+
 2.3.6
 - Changed the splitter to an opaque red gradient matching the volume bubble, increased its width to 12 px and doubled its height. The vertical drag hit area now matches the visible handle.
 - Added a shrinking Collapse preview while dragging the chat divider; releasing inside the preview collapses the chat. The chat can be restored from the right-edge handle, and the collapsed state is remembered.

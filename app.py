@@ -2414,11 +2414,15 @@ class Manager:
             start_ms = self._merge_timestamp_ms(metadata.get("capture_started_utc") or metadata.get("capture_started_local"))
             if start_ms is None:
                 raise ValueError(f"Не удалось определить время начала записи «{session_dir.name}».")
-            duration = (metadata.get("video") or {}).get("duration_seconds") or self._probe_video_duration_seconds(video_path)
-            if not duration or float(duration) <= 0:
-                raise ValueError(f"Не удалось определить длительность «{session_dir.name}».")
+            duration_value = (metadata.get("video") or {}).get("duration_seconds")
+            try:
+                duration = float(duration_value) if duration_value is not None else None
+            except (TypeError, ValueError):
+                duration = None
+            if duration is not None and (not math.isfinite(duration) or duration <= 0):
+                duration = None
             records.append({"key": str(key), "dir": session_dir, "meta": metadata,
-                            "video": video_path, "start_ms": start_ms, "duration": float(duration)})
+                            "video": video_path, "start_ms": start_ms, "duration": duration})
 
         records.sort(key=lambda x: (x["start_ms"], x["key"]))
         first_meta = records[0]["meta"]
@@ -2444,21 +2448,51 @@ class Manager:
         if not ffmpeg or not Path(ffmpeg).is_file() or not ffprobe or not Path(ffprobe).is_file():
             raise ValueError("Для объединения нужны FFmpeg и FFprobe. Проверь пути в Settings.")
 
-        # Stream-copy concatenation is safe only when the encoded streams match.
-        signatures = []
-        for record in records:
-            cp = subprocess.run([ffprobe, "-v", "error", "-show_streams", "-of", "json", str(record["video"])],
-                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        # Probe all source files concurrently. One compact FFprobe call now
+        # validates stream compatibility and supplies a missing duration, instead
+        # of doing a separate serial duration probe followed by another probe.
+        def probe_merge_record(record: dict[str, Any]) -> tuple[list[tuple[Any, ...]], float | None]:
+            cp = subprocess.run(
+                [ffprobe, "-v", "error", "-show_entries",
+                 "stream=codec_type,codec_name,profile,width,height,pix_fmt,sample_rate,channels,channel_layout:format=duration",
+                 "-of", "json", str(record["video"])],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
             if cp.returncode != 0:
                 raise ValueError(f"FFprobe не смог прочитать «{record['dir'].name}».")
-            streams = json.loads(cp.stdout or "{}").get("streams") or []
-            signature = [(x.get("codec_type"), x.get("codec_name"), x.get("profile"), x.get("width"),
-                          x.get("height"), x.get("pix_fmt"), x.get("sample_rate"), x.get("channels"),
-                          x.get("channel_layout")) for x in streams if x.get("codec_type") in {"video", "audio"}]
-            if not any(x[0] == "video" for x in signature):
+            probe_data = json.loads(cp.stdout or "{}")
+            streams = probe_data.get("streams") or []
+            signature = [
+                (x.get("codec_type"), x.get("codec_name"), x.get("profile"), x.get("width"),
+                 x.get("height"), x.get("pix_fmt"), x.get("sample_rate"), x.get("channels"),
+                 x.get("channel_layout"))
+                for x in streams if x.get("codec_type") in {"video", "audio"}
+            ]
+            if not any(item[0] == "video" for item in signature):
                 raise ValueError(f"В «{record['dir'].name}» не найдена видеодорожка.")
-            signatures.append(signature)
+            raw_duration = (probe_data.get("format") or {}).get("duration")
+            try:
+                probed_duration = float(raw_duration) if raw_duration is not None else None
+            except (TypeError, ValueError):
+                probed_duration = None
+            if probed_duration is not None and (not math.isfinite(probed_duration) or probed_duration <= 0):
+                probed_duration = None
+            return signature, probed_duration
+
+        probe_workers = max(1, min(4, len(records)))
+        with ThreadPoolExecutor(max_workers=probe_workers, thread_name_prefix="merge-probe") as pool:
+            futures = {pool.submit(probe_merge_record, record): record for record in records}
+            for future in as_completed(futures):
+                record = futures[future]
+                signature, probed_duration = future.result()
+                record["stream_signature"] = signature
+                if record["duration"] is None:
+                    if probed_duration is None:
+                        raise ValueError(f"Не удалось определить длительность «{record['dir'].name}».")
+                    record["duration"] = probed_duration
+
+        signatures = [record["stream_signature"] for record in records]
         if any(signature != signatures[0] for signature in signatures[1:]):
             raise ValueError("У частей разные параметры видео или аудио. Безопасное объединение без перекодирования невозможно.")
 
@@ -3074,42 +3108,96 @@ class Manager:
         temp_dir = session_dir / f".storyboard-tmp-{uuid.uuid4().hex}"
         temp_dir.mkdir(parents=True, exist_ok=False)
         image_extension = "webp"
-        image_codec_args = ["-c:v", "libwebp", "-quality", "76", "-compression_level", "4"]
-        video_filter = (
+        thread_count = max(2, min(os.cpu_count() or 2, 8))
+        software_video_filter = (
             f"fps=1/{interval:g}:round=down,"
             f"scale={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:force_original_aspect_ratio=decrease,"
             f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
             f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
         )
-        pattern = str(temp_dir / f"%06d.{image_extension}")
-        command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(video_path),
-                   "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
-                   "-filter_threads", "1", "-threads", "1", *image_codec_args, "-f", "image2", pattern]
+        # Prefer NVDEC plus CUDA downscaling so only 320x180 frames cross back
+        # to system memory. Fall back to NVDEC with software filters, then to
+        # full software decoding when the FFmpeg build or source codec lacks CUDA.
+        cuda_video_filter = (
+            f"scale_cuda={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:"
+            "force_original_aspect_ratio=decrease:format=nv12,"
+            "hwdownload,format=nv12,"
+            f"fps=1/{interval:g}:round=down,"
+            f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
+            f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
+        )
+        acceleration_modes = (
+            ("nvdec_cuda_scale", ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"], cuda_video_filter),
+            ("nvdec", ["-hwaccel", "cuda"], software_video_filter),
+            ("software", [], software_video_filter),
+        )
         timeout = max(1800, min(86400, int(duration * 3 + 600)))
-        try:
-            return_code, ffmpeg_detail = self._run_storyboard_ffmpeg(
-                command, timeout, temp_dir / "ffmpeg-webp.log"
-            )
-            if return_code != 0 and any(token in ffmpeg_detail.lower()
-                                        for token in ("unknown encoder 'libwebp'", "encoder 'libwebp' not found", "unknown encoder: libwebp")):
-                image_extension = "jpg"
-                fallback_pattern = str(temp_dir / "%06d.jpg")
-                fallback_command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(video_path),
-                                    "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
-                                    "-filter_threads", "1", "-threads", "1", "-c:v", "mjpeg", "-q:v", "5",
-                                    "-f", "image2", fallback_pattern]
-                return_code, ffmpeg_detail = self._run_storyboard_ffmpeg(
-                    fallback_command, timeout, temp_dir / "ffmpeg-jpeg.log"
-                )
-            if return_code != 0:
-                detail = (ffmpeg_detail or "FFmpeg could not generate storyboard images.")[-1800:]
-                raise RuntimeError(detail)
 
-            for log_path in temp_dir.glob("ffmpeg-*.log"):
-                log_path.unlink(missing_ok=True)
-            sheet_paths = sorted(temp_dir.glob(f"*.{image_extension}"))
-            if not sheet_paths:
-                raise RuntimeError("FFmpeg finished without producing any storyboard sheets.")
+        def run_storyboard_attempt(mode: str, input_options: list[str], video_filter: str,
+                                   extension: str) -> tuple[int, str, Path, list[Path]]:
+            attempt_dir = temp_dir / f"{mode}-{extension}"
+            attempt_dir.mkdir(parents=True, exist_ok=True)
+            pattern = str(attempt_dir / f"%06d.{extension}")
+            if extension == "webp":
+                codec_args = ["-c:v", "libwebp", "-quality", "76", "-compression_level", "4"]
+            else:
+                codec_args = ["-c:v", "mjpeg", "-q:v", "5"]
+            command = [
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                "-filter_threads", str(thread_count), *input_options, "-i", str(video_path),
+                "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
+                "-threads", str(thread_count), *codec_args, "-f", "image2", pattern,
+            ]
+            return_code, detail = self._run_storyboard_ffmpeg(
+                command, timeout, attempt_dir / f"ffmpeg-{mode}-{extension}.log"
+            )
+            sheet_paths = sorted(attempt_dir.glob(f"*.{extension}"))
+            if return_code == 0 and not sheet_paths:
+                return_code = 1
+                detail = "FFmpeg completed without producing storyboard sheets."
+            return return_code, detail, attempt_dir, sheet_paths
+
+        def missing_webp_encoder(detail: str) -> bool:
+            lowered = detail.lower()
+            return any(token in lowered for token in (
+                "unknown encoder 'libwebp'", "encoder 'libwebp' not found", "unknown encoder: libwebp"
+            ))
+
+        selected_attempt: tuple[str, str, Path, list[Path]] | None = None
+        last_ffmpeg_detail = ""
+        for mode, input_options, video_filter in acceleration_modes:
+            return_code, ffmpeg_detail, attempt_dir, sheet_paths = run_storyboard_attempt(
+                mode, input_options, video_filter, "webp"
+            )
+            if return_code == 0:
+                selected_attempt = (mode, "webp", attempt_dir, sheet_paths)
+                break
+            last_ffmpeg_detail = ffmpeg_detail
+            if missing_webp_encoder(ffmpeg_detail):
+                return_code, jpeg_detail, jpeg_dir, jpeg_paths = run_storyboard_attempt(
+                    mode, input_options, video_filter, "jpg"
+                )
+                if return_code == 0:
+                    selected_attempt = (mode, "jpg", jpeg_dir, jpeg_paths)
+                    break
+                last_ffmpeg_detail = jpeg_detail or last_ffmpeg_detail
+
+        if selected_attempt is None:
+            detail = (last_ffmpeg_detail or "FFmpeg could not generate storyboard images.")[-1800:]
+            raise RuntimeError(detail)
+
+        processing_mode, image_extension, selected_dir, selected_paths = selected_attempt
+        sheet_paths = []
+        for source_path in selected_paths:
+            destination = temp_dir / source_path.name
+            source_path.replace(destination)
+            sheet_paths.append(destination)
+        # Discard failed attempt logs and temporary folders before committing
+        # the completed storyboard directory.
+        for child_dir in list(temp_dir.iterdir()):
+            if child_dir.is_dir():
+                shutil.rmtree(child_dir, ignore_errors=True)
+        sheet_paths.sort(key=lambda path: path.name)
             latest_stat = video_path.stat()
             if latest_stat.st_size != source_stat.st_size or latest_stat.st_mtime_ns != source_stat.st_mtime_ns:
                 raise RuntimeError("The source MP4 changed during storyboard generation; the result was discarded.")
@@ -3136,6 +3224,7 @@ class Manager:
                 "frame_count": frame_count,
                 "duration_seconds": duration,
                 "image_format": image_extension,
+                "processing_mode": processing_mode,
                 "source": {"file": video_path.name, "size_bytes": source_stat.st_size,
                            "mtime_ns": source_stat.st_mtime_ns},
                 "sheets": sheets,
@@ -3154,7 +3243,8 @@ class Manager:
             if backup_dir.exists():
                 shutil.rmtree(backup_dir, ignore_errors=True)
             return {"state": "ready", "frame_count": frame_count, "sheet_count": len(sheets),
-                    "duration_seconds": duration, "image_format": image_extension}
+                    "duration_seconds": duration, "image_format": image_extension,
+                    "processing_mode": processing_mode}
         finally:
             if temp_dir.exists():
                 shutil.rmtree(temp_dir, ignore_errors=True)
@@ -3173,7 +3263,7 @@ class Manager:
                 result = self._generate_archive_storyboard(key, session_dir)
                 with self.lock:
                     self._storyboard_status[key] = {**result, "completed_at": time.monotonic()}
-                self._add_log("manager", f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s).")
+                self._add_log("manager", f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s) · {result.get('processing_mode', 'software')}.")
             except Exception as exc:
                 message = str(exc).strip() or type(exc).__name__
                 with self.lock:
@@ -4121,7 +4211,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.3.6"
+    server_version = "StreamArchiveManager/2.3.7"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
