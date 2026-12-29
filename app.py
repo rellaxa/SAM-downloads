@@ -3196,6 +3196,64 @@ class Manager:
             detail = ""
         return return_code, detail
 
+    @staticmethod
+    def _parse_storyboard_benchmark(log_path: Path) -> dict[str, Any]:
+        """Aggregate FFmpeg's per-codec-call benchmark output."""
+        step_pattern = re.compile(
+            r"^\s*bench:\s*(\d+)\s+user\s+(\d+)\s+sys\s+(\d+)\s+real\s+(.+?)\s*$",
+            re.IGNORECASE,
+        )
+        total_pattern = re.compile(
+            r"^\s*bench:\s*utime=([\d.]+)s\s+stime=([\d.]+)s\s+rtime=([\d.]+)s\s*$",
+            re.IGNORECASE,
+        )
+        totals = {
+            name: {"calls": 0, "user_us": 0, "sys_us": 0, "real_us": 0}
+            for name in ("decode", "encode", "flush", "other")
+        }
+        ffmpeg_total = None
+        try:
+            with log_path.open("r", encoding="utf-8", errors="replace") as log_file:
+                for line in log_file:
+                    match = step_pattern.match(line)
+                    if match:
+                        label = match.group(4).strip().lower()
+                        group = ("decode" if label.startswith("decode") else
+                                 "encode" if label.startswith("encode") else
+                                 "flush" if label.startswith("flush") else "other")
+                        item = totals[group]
+                        item["calls"] += 1
+                        item["user_us"] += int(match.group(1))
+                        item["sys_us"] += int(match.group(2))
+                        item["real_us"] += int(match.group(3))
+                        continue
+                    match = total_pattern.match(line)
+                    if match:
+                        ffmpeg_total = {
+                            "user_seconds": float(match.group(1)),
+                            "sys_seconds": float(match.group(2)),
+                            "real_seconds": float(match.group(3)),
+                        }
+        except OSError:
+            return {"available": False, "reason": "benchmark_log_unavailable"}
+
+        stages = {}
+        for name, item in totals.items():
+            stages[name] = {
+                "calls": item["calls"],
+                "user_seconds": round(item["user_us"] / 1_000_000, 3),
+                "sys_seconds": round(item["sys_us"] / 1_000_000, 3),
+                "real_seconds": round(item["real_us"] / 1_000_000, 3),
+            }
+        if not any(item["calls"] for item in totals.values()) and ffmpeg_total is None:
+            return {"available": False, "reason": "no_benchmark_records"}
+        return {
+            "available": True,
+            "stages": stages,
+            "ffmpeg_total": ffmpeg_total,
+            "note": "Summed per-call real times may overlap during concurrent FFmpeg processing.",
+        }
+
     def _generate_archive_storyboard(self, key: str, session_dir: Path,
                                      generation_started: float | None = None) -> dict[str, Any]:
         """Create tiled WebP storyboard sheets using the original CPU-only FFmpeg path."""
@@ -3236,8 +3294,14 @@ class Manager:
             timeout = max(1800, min(86400, int(duration * 3 + 600)))
             # Reserve roughly half the logical cores for filters and half for encoding.
             thread_count = max(1, min((os.cpu_count() or 2) // 2, 8))
+            benchmark_enabled = str(os.environ.get("SAM_STORYBOARD_BENCHMARK_ALL") or "").strip().lower() in {
+                "1", "true", "yes", "on"
+            }
+            benchmark_options = ["-benchmark_all", "-benchmark", "-nostats"] if benchmark_enabled else []
+            benchmark_summary: dict[str, Any] | None = None
 
             def run_cpu_attempt(extension: str) -> tuple[int, str, list[Path]]:
+                nonlocal benchmark_summary
                 attempt_dir = temp_dir / extension
                 attempt_dir.mkdir(parents=True, exist_ok=True)
                 pattern = str(attempt_dir / f"%06d.{extension}")
@@ -3246,15 +3310,19 @@ class Manager:
                 else:
                     codec_args = ["-c:v", "mjpeg", "-q:v", "5"]
                 command = [
-                    ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                    ffmpeg, "-hide_banner", "-loglevel", "info" if benchmark_enabled else "error",
+                    "-nostdin", "-y", *benchmark_options,
                     "-i", str(video_path),
                     "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
                     "-filter_threads", str(thread_count), "-threads", str(thread_count),
                     *codec_args, "-f", "image2", pattern,
                 ]
+                benchmark_log = attempt_dir / f"ffmpeg-{extension}.log"
                 return_code, detail = self._run_storyboard_ffmpeg(
-                    key, command, timeout, attempt_dir / f"ffmpeg-{extension}.log"
+                    key, command, timeout, benchmark_log
                 )
+                if benchmark_enabled:
+                    benchmark_summary = self._parse_storyboard_benchmark(benchmark_log)
                 sheet_paths = sorted(attempt_dir.glob(f"*.{extension}"))
                 if return_code == 0 and not sheet_paths:
                     return_code = 1
@@ -3326,6 +3394,10 @@ class Manager:
                 "sheets": sheets,
                 "created_utc": iso_utc(),
             }
+            if benchmark_enabled:
+                index["ffmpeg_benchmark"] = benchmark_summary or {
+                    "available": False, "reason": "benchmark_summary_missing"
+                }
             atomic_json(temp_dir / "index.json", index)
             backup_dir = session_dir / f".storyboard-old-{uuid.uuid4().hex}"
             if final_dir.exists():
@@ -3338,7 +3410,7 @@ class Manager:
                 raise
             if backup_dir.exists():
                 shutil.rmtree(backup_dir, ignore_errors=True)
-            return {
+            result = {
                 "state": "ready",
                 "frame_count": frame_count,
                 "sheet_count": len(sheets),
@@ -3347,6 +3419,11 @@ class Manager:
                 "processing_mode": "cpu",
                 "processing_threads": thread_count,
             }
+            if benchmark_enabled:
+                result["ffmpeg_benchmark"] = benchmark_summary or {
+                    "available": False, "reason": "benchmark_summary_missing"
+                }
+            return result
         finally:
             if temp_dir.exists():
                 shutil.rmtree(temp_dir, ignore_errors=True)
@@ -3411,10 +3488,33 @@ class Manager:
                         "started_at": generation_started,
                         "completed_at": completed_at,
                     }
+                benchmark_note = ""
+                benchmark = result.get("ffmpeg_benchmark")
+                if isinstance(benchmark, dict):
+                    if benchmark.get("available"):
+                        stages = benchmark.get("stages") or {}
+                        benchmark_parts = []
+                        for stage_name in ("decode", "encode", "flush"):
+                            metrics = stages.get(stage_name) or {}
+                            calls = int(metrics.get("calls") or 0)
+                            if calls:
+                                stage_seconds = float(metrics.get("real_seconds") or 0.0)
+                                benchmark_parts.append(
+                                    f"{stage_name} Σreal {stage_seconds:.2f} s / {calls:,} calls"
+                                )
+                        total = benchmark.get("ffmpeg_total") or {}
+                        if total.get("real_seconds") is not None:
+                            benchmark_parts.append(f"FFmpeg wall {float(total['real_seconds']):.2f} s")
+                        benchmark_note = " · FFmpeg benchmark: " + (
+                            " · ".join(benchmark_parts) if benchmark_parts else "no codec timing records"
+                        )
+                    else:
+                        benchmark_note = " · FFmpeg benchmark unavailable"
                 self._add_log(
                     "manager",
                     f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s) · "
                     f"CPU · {result.get('processing_threads', 1)} threads · {generation_seconds:.2f} s."
+                    f"{benchmark_note}"
                 )
             except StoryboardGenerationCancelled:
                 completed_at = time.monotonic()
@@ -4392,7 +4492,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.4.0"
+    server_version = "StreamArchiveManager/2.4.1"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4835,7 +4935,7 @@ def main() -> None:
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
     mpv_mode = "--mpv" in sys.argv
     server.mpv_mode = mpv_mode
-    print("Stream Archive Manager 2.4.0")
+    print("Stream Archive Manager 2.4.1")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")

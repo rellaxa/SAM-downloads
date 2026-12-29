@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.4.0-238636?style=for-the-badge" alt="Version 2.4.0" />
+  <img src="https://img.shields.io/badge/version-2.4.1-238636?style=for-the-badge" alt="Version 2.4.1" />
   <img src="https://img.shields.io/badge/platform-Windows%2011-0078D4?style=for-the-badge&logo=windows" alt="Windows 11" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10 or newer" />
   <img src="https://img.shields.io/badge/player-Chrome%20%2B%20HTML5-EA4335?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Chrome and HTML5 Video" />
@@ -76,6 +76,7 @@ The current release uses the **CPU-only FFmpeg pipeline**. CUDA and NVDEC are no
 - A running generation can be cancelled from the archive card. Queued work can also be removed before it starts.
 - The manager log reports the selected CPU thread count and elapsed generation time.
 - The storyboard `index.json` stores processing details, source-file information, generation duration, and start/completion timestamps.
+- For a diagnostic run, launch `Start-Storyboard-Benchmark.bat`. It enables FFmpeg per-call decoder/encoder timing and stores aggregated results in `index.json`; the normal launcher does not enable extra logging.
 
 Storyboard files are stored inside the corresponding archive folder:
 
@@ -146,6 +147,7 @@ The dashboard opens in a regular Chrome tab. Selecting Play opens the video play
 | `Kick-VOD-Player-v30.html` | Main player source |
 | `static/Kick-VOD-Player.html` | Player file served by the local application |
 | `Start-Stream-Archive-Manager.bat` | Windows launcher |
+| `Start-Storyboard-Benchmark.bat` | Optional FFmpeg storyboard benchmark launcher |
 | `VERSION.txt` | Application version |
 | `CHANGELOG-EN.txt` | English version history |
 | `CHANGELOG-RU.txt` | Russian version history |
@@ -172,5 +174,5 @@ Please remove access tokens, private URLs, and other sensitive information befor
 ---
 
 <p align="center">
-  <sub>Stream Archive Manager · Version 2.4.0</sub>
+  <sub>Stream Archive Manager · Version 2.4.1</sub>
 </p>

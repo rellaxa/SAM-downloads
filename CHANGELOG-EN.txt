@@ -1,3 +1,6 @@
+2.4.1
+- Added an optional diagnostic launcher, Start-Storyboard-Benchmark.bat. FFmpeg -benchmark_all records decoder and encoder call timings, while -benchmark reports total process time; aggregated results are stored in storyboard/index.json and the manager log. Normal launches keep the extra logging disabled.
+
 2.4.0
 - Increased CPU storyboard filter and encoder threading with a balanced allocation, capped at 8 threads per stage. The selected thread count is stored in index.json and included in the manager log.
 - Added storyboard cancellation: queued jobs are removed from the queue, active FFmpeg is terminated, and incomplete temporary output is discarded without touching an existing completed storyboard.
