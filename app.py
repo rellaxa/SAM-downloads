@@ -2899,7 +2899,8 @@ class Manager:
         try:
             stat = video_path.stat()
             index = load_json(index_path, {})
-            if not isinstance(index, dict) or index.get("format_version") != 1:
+            if (not isinstance(index, dict) or index.get("format_version") != 1
+                    or index.get("processing_version") != 2):
                 return None
             source = index.get("source") or {}
             if (int(source.get("size_bytes") or -1) != stat.st_size
@@ -3216,6 +3217,7 @@ class Manager:
                 remaining -= count
             index = {
                 "format_version": 1,
+                "processing_version": 2,
                 "interval_seconds": interval,
                 "thumbnail_width": self.STORYBOARD_WIDTH,
                 "thumbnail_height": self.STORYBOARD_HEIGHT,
