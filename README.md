@@ -1,5 +1,7 @@
 # Stream Archive Manager
 
+**Version 2.2.9** changes the splitter indicator to grey and shortens the right side of the volume interaction area by 16 px, preserving its left edge. The mute-button hover target no longer extends to the right.
+
 **Version 2.2.8** makes the splitter indicator fully opaque white and adjusts the right edge of the volume interaction zone to meet, without overlapping, the splitter hit area. The volume zone's left edge remains unchanged across desktop, intermediate, and narrow layouts.
 
 **Version 2.2.7** adds an instant white resize indicator centered on the video/chat seam. Its height is twice the volume scale length (256 px, or 208 px on narrow screens), and its 8 px width is slightly greater than the volume rail thickness. The indicator moves with the seam and stays visible while resizing.

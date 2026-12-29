@@ -4121,7 +4121,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.2.8"
+    server_version = "StreamArchiveManager/2.2.9"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.

@@ -1,3 +1,6 @@
+2.2.9
+- Changed the splitter indicator to grey. Shortened the right side of the volume interaction area by 16 px while preserving its left edge; also removed the mute-button hover target's rightward extension.
+
 2.2.8
 - Made the splitter indicator fully opaque white. Adjusted the right edge of the volume interaction zone to meet, but not overlap, the splitter hit area; the left edge stays at exactly the same position on desktop, intermediate, and narrow layouts.
 

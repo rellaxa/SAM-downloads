@@ -327,12 +327,12 @@
   }
   .volume-control .player-btn { width:42px; height:42px; min-height:42px; flex:0 0 42px; border-radius:0; background:transparent; }
   .volume-control { position:relative; }
-  .volume-control::before { content:''; position:absolute; inset:-12px -9px; }
+  .volume-control::before { content:''; position:absolute; inset:-12px 0 -12px -9px; }
   #muteButton { width:42px; height:42px; min-height:42px; flex:0 0 42px; }
   .volume-control #muteButton:hover,.volume-control #muteButton:focus-visible { border:0 !important; outline:0; background:transparent; box-shadow:none; opacity:.78; }
   /* Netflix-style floating volume control: a bare vertical bar, no card or border. */
   .volume-hover-zone {
-    position:absolute; z-index:12; top:50%; right:12px; width:83px; height:224px;
+    position:absolute; z-index:12; top:50%; right:28px; width:67px; height:224px;
     transform:translateY(-50%); display:flex; align-items:center; justify-content:center;
     pointer-events:auto; background:transparent;
   }
@@ -593,11 +593,11 @@
   .workspace-grid { grid-template-columns:minmax(0,1fr) minmax(180px,var(--chat-width,32%)); }
   .splitter { right:calc(var(--chat-width,32%) - 10px); width:20px; }
   /* Keep the volume zone's left edge fixed and end it at the resize hit-area edge. */
-  .volume-hover-zone { right:10px; width:85px; }
+  .volume-hover-zone { right:26px; width:69px; }
 }
 @media (max-width:560px) {
   /* Preserve the original left edge of the narrower mobile volume zone. */
-  .volume-hover-zone { right:10px; width:74px; }
+  .volume-hover-zone { right:26px; width:58px; }
 }
 /* The visible resize handle is centered on the same axis as the invisible hit target.
    Its length follows the vertical volume scale: exactly twice its 128px/104px length. */
@@ -605,7 +605,7 @@
   content:""; position:absolute; z-index:1; top:50%; left:50%; display:block;
   width:8px; height:calc(var(--volume-scale-length,128px) + var(--volume-scale-length,128px));
   transform:translate(-50%,-50%); border-radius:999px;
-  background:#fff; opacity:0; pointer-events:none;
+  background:#9ca3af; opacity:0; pointer-events:none;
 }
 .splitter:hover::after,
 .splitter:focus-visible::after,
