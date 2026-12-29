@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stream Archive Manager 2.2.5</title>
+<title>Stream Archive Manager 2.2.6</title>
 <link rel="icon" type="image/svg+xml" href="/static/stream-archive-icon.svg">
 <style>
 :root{color-scheme:dark;--bg:#0b0d11;--panel:#141820;--panel2:#1a202a;--line:#29313d;--text:#eef2f7;--muted:#929daa;--green:#32c48d;--red:#f16e79;--yellow:#e4b45c;--blue:#48a0f4;--shadow:0 12px 35px #0005}
@@ -853,7 +853,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
 }
 
 
-/* 2.2.5: compact rectangular platform picker, wider blue Add channel control. */
+/* 2.2.6: compact rectangular platform picker, wider blue Add channel control. */
 .form-grid { grid-template-columns:156px minmax(190px,1fr) 190px; gap:12px; }
 .platform-picker { position:relative; display:block; width:156px; min-width:156px; }
 .platform-picker-icon { position:absolute; z-index:2; left:10px; top:50%; display:grid; place-items:center; width:18px; height:18px; transform:translateY(-50%); pointer-events:none; }
@@ -1013,7 +1013,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
       </div></section>
       <section class="panel"><div class="panel-head"><h2>Detected components</h2></div><div class="panel-body"><div class="tool-list" id="settingsTools"></div></div></section>
     </section>
-    <div class="footnote">Stream Archive Manager 2.2.5 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
+    <div class="footnote">Stream Archive Manager 2.2.6 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
   </main>
 </div>
 <div class="toast" id="toast"></div>
@@ -1029,6 +1029,30 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
 const $ = id => document.getElementById(id);
 let appState = null;
 let busy = false;
+
+const storyboardButtonStates = new Map();
+const storyboardButtonIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="13" height="15" rx="2.5" stroke="currentColor" stroke-width="1.7"/><rect x="8" y="6" width="13" height="15" rx="2.5" fill="#1b2531" stroke="currentColor" stroke-width="1.7"/><path d="M10.5 10h2.5m-2.5 3.5h2.5m3-3.5h2.5m-2.5 3.5h2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+const storyboardReadyIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5.5 12.5 4.1 4.1L19 7.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function setStoryboardButtonState(key,state){
+  if(state)storyboardButtonStates.set(key,state);else storyboardButtonStates.delete(key);
+  document.querySelectorAll('[data-storyboard]').forEach(button=>{
+    if(button.dataset.storyboard!==key)return;
+    const loading=state==='loading',ready=state==='ready';
+    button.classList.toggle('loading',loading);
+    button.classList.toggle('ready',ready);
+    button.disabled=loading;
+    button.innerHTML=ready?storyboardReadyIcon:storyboardButtonIcon;
+    button.title=loading?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording';
+    button.setAttribute('aria-label',loading?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard');
+    if(loading)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');
+  });
+}
+function storyboardButtonMarkup(key){
+  const state=storyboardButtonStates.get(key)||'';
+  const loading=state==='loading',ready=state==='ready';
+  return `<button class="archive-storyboard-action${loading?' loading':''}${ready?' ready':''}" data-storyboard="${esc(key)}" title="${loading?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording'}" aria-label="${loading?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard'}"${loading?' disabled aria-busy="true"':''}>${ready?storyboardReadyIcon:storyboardButtonIcon}</button>`;
+}
+
 const pages = {
   overview:['Browse','Monitor Twitch, Kick, VK Video Live and W.TV, recording video and chat.'],
   channels:['Channels','Add Twitch, Kick, VK Video Live and W.TV channels and configure automatic recording.'],
@@ -1307,7 +1331,7 @@ function renderArchives(targetId,items){
       ? ''
       : `<button class="archive-action delete-action archive-delete" data-delete="${esc(a.key)}" title="Delete archive without an additional confirmation">${trashIcon}<span>Delete</span></button>`;
     const storyboardAction=!active&&a.completed&&hasPlayable
-      ? `<button class="archive-storyboard-action" data-storyboard="${esc(a.key)}" title="Generate storyboard thumbnails for this recording" aria-label="Generate storyboard"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="13" height="15" rx="2.5" stroke="currentColor" stroke-width="1.7"/><rect x="8" y="6" width="13" height="15" rx="2.5" fill="#1b2531" stroke="currentColor" stroke-width="1.7"/><path d="M10.5 10h2.5m-2.5 3.5h2.5m3-3.5h2.5m-2.5 3.5h2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>`
+      ? storyboardButtonMarkup(a.key)
       : '';
     const duration=active?(a.elapsed_seconds!==null&&a.elapsed_seconds!==undefined?formatDuration(a.elapsed_seconds):''):a.duration?formatDuration(a.duration):'';
     const videoSize=esc(a.video_size||a.size||'0 B');
@@ -1365,22 +1389,21 @@ function renderArchives(targetId,items){
   el.querySelectorAll('[data-remux]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;b.textContent='Creating…';try{const result=await api(`/api/archive/${encodeURIComponent(b.dataset.remux)}/remux`,{method:'POST',body:'{}'});toast(result.message);await refresh();}catch(e){b.disabled=false;b.textContent='⇄ Create MP4';toast(e.message,true);}}));
   el.querySelectorAll('[data-storyboard]').forEach(b=>b.addEventListener('click',async()=>{
     const key=b.dataset.storyboard;
-    const icon='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5.5 12.5 4.1 4.1L19 7.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    b.disabled=true;b.classList.add('loading');b.title='Storyboard generation queued';
+    setStoryboardButtonState(key,'loading');
     try{
       const result=await api('/api/archive-storyboard-generate',{method:'POST',body:JSON.stringify({key})});
-      if(result.state==='ready'){b.classList.remove('loading');b.classList.add('ready');b.innerHTML=icon;b.title='Storyboard already generated';b.setAttribute('aria-label','Storyboard already generated');b.disabled=false;toast('Storyboard already exists for this recording.');return;}
+      if(result.state==='ready'){setStoryboardButtonState(key,'ready');toast('Storyboard already exists for this recording.');return;}
       if(result.state==='unavailable')throw new Error('Storyboard is available only for completed MP4 recordings.');
       if(result.state==='error')throw new Error(result.error||'Could not start storyboard generation.');
       const deadline=Date.now()+24*60*60*1000;
       while(Date.now()<deadline){
         await new Promise(resolve=>setTimeout(resolve,2000));
         const state=await api(`/api/archive-storyboard?key=${encodeURIComponent(key)}`);
-        if(state.state==='ready'){b.classList.remove('loading');b.classList.add('ready');b.innerHTML=icon;b.title='Storyboard generated';b.setAttribute('aria-label','Storyboard generated');b.disabled=false;toast('Storyboard generated successfully.');return;}
+        if(state.state==='ready'){setStoryboardButtonState(key,'ready');toast('Storyboard generated successfully.');return;}
         if(state.state==='error')throw new Error(state.error||'Storyboard generation failed.');
       }
       throw new Error('Storyboard generation is taking longer than expected.');
-    }catch(e){b.disabled=false;b.classList.remove('loading');b.title='Generate storyboard thumbnails for this recording';b.setAttribute('aria-label','Generate storyboard');toast(e.message,true);}
+    }catch(e){setStoryboardButtonState(key,'');toast(e.message,true);}
   }));
   el.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{const key=b.dataset.delete;b.disabled=true;try{const result=await api(`/api/archive/${encodeURIComponent(key)}`,{method:'DELETE'});toast(result.message||'Archive deleted.');await refresh();}catch(e){b.disabled=false;toast(e.message,true);}}));
 }
