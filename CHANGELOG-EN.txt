@@ -1,3 +1,6 @@
+2.3.5
+- Corrected the visible splitter bar alignment: the device-pixel-snapped coordinate is now treated as its center, not its left edge. The 10 CSS px bar is centered on the grip dots again; pixel snapping and fixed thickness are preserved.
+
 2.3.4
 - Snap the visible splitter indicator's horizontal center to the device-pixel grid after each chat-width update. Its width remains exactly 10 CSS px, preventing fractional-coordinate rasterization from making the bar appear to change thickness during dragging. The drag hit area and panel geometry are unchanged.
 

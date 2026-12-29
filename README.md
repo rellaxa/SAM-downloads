@@ -1,5 +1,7 @@
 # Stream Archive Manager
 
+**Version 2.3.5** fixes the splitter indicator alignment: the pixel-snapped coordinate represents its center, so the 10 px bar is centered over the three grip dots again.
+
 **Version 2.3.4** keeps the visible splitter at a fixed 10 CSS px width while dragging by snapping its horizontal center to the device-pixel grid. The handle no longer shimmers as it moves; its drag hit area, color, and grip dots are unchanged.
 
 **Version 2.3.3** places the three 4 px circular grip dots in one vertically centered flex group with a 3 px gap. The center-to-center distance is therefore exactly 7 px for both pairs.
