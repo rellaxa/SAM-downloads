@@ -1,3 +1,6 @@
+2.3.4
+- Snap the visible splitter indicator's horizontal center to the device-pixel grid after each chat-width update. Its width remains exactly 10 CSS px, preventing fractional-coordinate rasterization from making the bar appear to change thickness during dragging. The drag hit area and panel geometry are unchanged.
+
 2.3.3
 - Put the three 4 px circular grip dots in one vertically centered flex group with a 3 px gap. Both center-to-center distances are now set by the same layout rule and are exactly 7 px.
 

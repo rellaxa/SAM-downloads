@@ -1,5 +1,7 @@
 # Stream Archive Manager
 
+**Version 2.3.4** keeps the visible splitter at a fixed 10 CSS px width while dragging by snapping its horizontal center to the device-pixel grid. The handle no longer shimmers as it moves; its drag hit area, color, and grip dots are unchanged.
+
 **Version 2.3.3** places the three 4 px circular grip dots in one vertically centered flex group with a 3 px gap. The center-to-center distance is therefore exactly 7 px for both pairs.
 
 **Version 2.2.8** makes the splitter indicator fully opaque white and adjusts the right edge of the volume interaction zone to meet, without overlapping, the splitter hit area. The volume zone's left edge remains unchanged across desktop, intermediate, and narrow layouts.

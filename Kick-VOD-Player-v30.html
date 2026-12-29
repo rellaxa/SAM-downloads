@@ -602,13 +602,14 @@
 /* The visible resize handle is centered on the same axis as the invisible hit target.
    Its length follows the vertical volume scale: exactly twice its 128px/104px length. */
 .splitter::after {
-  content:""; position:absolute; z-index:1; top:50%; left:50%; display:block;
+  content:""; position:absolute; z-index:1; top:50%;
+  left:var(--splitter-indicator-center,50%); display:block;
   width:10px; height:calc(var(--volume-scale-length,128px) + var(--volume-scale-length,128px));
-  transform:translate(-50%,-50%); border-radius:999px;
+  transform:translateY(-50%); border-radius:999px;
   background:#d1d5db; opacity:0; pointer-events:none;
 }
 .splitter-grip {
-  position:absolute; z-index:2; left:50%; top:50%;
+  position:absolute; z-index:2; left:var(--splitter-indicator-center,50%); top:50%;
   display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:3px; opacity:0; transform:translate(-50%,-50%);
   pointer-events:none;
@@ -2676,11 +2677,21 @@
   const CHAT_WIDTH_KEY = 'kickVodChatWidthPercent';
 
   let chatWidthPercent = 15;
+  // Keep the 10px handle on a stable device-pixel column while its parent follows fractional drag coordinates.
+  function alignSplitterIndicatorToDevicePixels() {
+    const bounds = splitter.getBoundingClientRect();
+    if (!bounds.width) return;
+    const deviceScale = window.devicePixelRatio || 1;
+    const centerX = bounds.left + bounds.width / 2;
+    const alignedCenterX = Math.round(centerX * deviceScale) / deviceScale;
+    splitter.style.setProperty('--splitter-indicator-center', `${alignedCenterX - bounds.left}px`);
+  }
   function applyChatWidth(persist = false) {
     const totalWidth = Math.max(1, workspace.clientWidth || window.innerWidth);
     const minPercent = Math.min(210 / totalWidth * 100, 35);
     chatWidthPercent = Math.max(minPercent, Math.min(40, chatWidthPercent));
     workspace.style.setProperty('--chat-width', `${chatWidthPercent.toFixed(2)}%`);
+    alignSplitterIndicatorToDevicePixels();
     splitter.setAttribute('aria-valuenow', String(Math.round(chatWidthPercent)));
     if (persist) {
       try { localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent)); } catch {}
@@ -3507,6 +3518,7 @@
     if (!videoObjectUrl || !entries.length) return;
     $('loader').style.display = 'none';
     $('workspace').style.display = 'flex';
+    applyChatWidth(false);
   });
   function toggleSyncPanel(force) {
     const distanceFromBottom = chatListElement.scrollHeight - chatListElement.scrollTop - chatListElement.clientHeight;
