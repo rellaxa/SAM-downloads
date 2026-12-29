@@ -853,29 +853,28 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
 }
 
 
-/* 2.2.4 dashboard polish */
-.form-grid { grid-template-columns:minmax(164px,.66fr) minmax(210px,1.45fr) auto; gap:12px; }
-.platform-picker { position:relative; display:block; width:100%; min-width:0; }
-.platform-picker-icon { position:absolute; z-index:1; left:11px; top:50%; display:grid; place-items:center; width:18px; height:18px; transform:translateY(-50%); pointer-events:none; }
+/* 2.2.4: compact rectangular platform picker, wider blue Add channel control. */
+.form-grid { grid-template-columns:156px minmax(130px,190px) minmax(190px,1fr); gap:12px; }
+.platform-picker { position:relative; display:block; width:156px; min-width:156px; }
+.platform-picker-icon { position:absolute; z-index:2; left:10px; top:50%; display:grid; place-items:center; width:18px; height:18px; transform:translateY(-50%); pointer-events:none; }
 .platform-picker-icon img,.platform-picker-icon span { display:block; width:18px; height:18px; object-fit:contain; border-radius:4px; }
 .platform-picker-icon span { display:grid; place-items:center; background:#27313d; color:#eef2f7; font-size:8px; font-weight:850; line-height:1; }
 .platform-picker-icon span[hidden] { display:none !important; }
-#newPlatform { width:100%; min-width:0; height:40px; padding:0 28px 0 38px; border:1px solid #354354; border-radius:999px; background:#171e27; color:#e4edf7; font-size:12px; font-weight:650; }
-#newPlatform:hover { border-color:#53677e; background:#1b2633; }
+#newPlatform { position:relative; z-index:0; width:156px; min-width:156px; height:40px; padding:0 10px 0 36px; border:1px solid #354354; border-radius:9px; background:#0f1319; color:#e4edf7; font-size:12px; font-weight:600; }
+#newPlatform:hover { border-color:#53677e; background:#171e27; }
 #newPlatform:focus { outline:none; border-color:#688db5; box-shadow:0 0 0 2px #5b9bd433; }
 #newPlatform option { background:#171e27; color:#e4edf7; }
-.add-channel-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:40px; padding:0 17px; border:0 !important; border-radius:999px; background:linear-gradient(180deg,#24473d,#19352d); color:#c2ead8; font-size:12px; font-weight:750; letter-spacing:.1px; white-space:nowrap; box-shadow:none; }
-.add-channel-button svg { width:17px; height:17px; flex:0 0 17px; }
-.add-channel-button:hover:not(:disabled) { background:linear-gradient(180deg,#2c594a,#214337); color:#e0ffef; border:0 !important; box-shadow:0 2px 8px #123b2c55; }
-.panel-head button.all-archives-button { display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:34px; padding:0 14px; border:0 !important; border-radius:999px; background:linear-gradient(180deg,#202a35,#171e27); color:#c4a0a7; font-size:11px; font-weight:700; box-shadow:none !important; text-decoration:none; }
-.panel-head button.all-archives-button:hover,.panel-head button.all-archives-button:focus-visible { background:linear-gradient(180deg,#3b2830,#2b1d24); color:#ffd0d5; border:0 !important; outline:none; box-shadow:none !important; }
-.channel-table .channel-pill-link { background:linear-gradient(180deg,#202a35,#171e27); color:#c4a0a7; box-shadow:inset 0 1px #ffffff12; }
-.channel-table .channel-pill-link:hover { background:linear-gradient(180deg,#3b2830,#2b1d24); color:#ffd0d5; box-shadow:inset 0 1px #ffffff18,0 2px 8px #c34a6022; }
+.add-channel-button { display:inline-flex; align-items:center; justify-content:center; gap:10px; width:100%; min-width:190px; min-height:40px; padding:0 18px; border:1px solid #347fc2 !important; border-radius:9px; background:linear-gradient(180deg,#3699eb 0%,#2477c4 52%,#1d68ad 100%); color:#fff; font-size:12px; font-weight:750; letter-spacing:.1px; white-space:nowrap; box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 6px rgba(0,0,0,.24); }
+.add-channel-button svg { display:block; width:20px; height:20px; flex:0 0 20px; color:#fff; }
+.add-channel-button:hover:not(:disabled) { background:linear-gradient(180deg,#55adf5 0%,#328bd8 52%,#2678c2 100%); border-color:#5ba9ed !important; color:#fff; box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 3px 9px rgba(16,87,151,.34); }
+.panel-head button.all-archives-button { display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:34px; padding:0 14px; border:0 !important; border-radius:999px; background:linear-gradient(180deg,#202a35,#171e27); color:#e8edf4; font-size:11px; font-weight:700; box-shadow:none !important; text-decoration:none; }
+.panel-head button.all-archives-button:hover,.panel-head button.all-archives-button:focus-visible { background:linear-gradient(180deg,#2b3542,#202a35); color:#fff; border:0 !important; outline:none; box-shadow:none !important; }
+.channel-table .channel-pill-link { background:linear-gradient(180deg,#202a35,#171e27); color:#e8edf4; box-shadow:inset 0 1px #ffffff12; }
+.channel-table .channel-pill-link:hover { background:linear-gradient(180deg,#252f3b,#202a35); color:#fff; box-shadow:inset 0 1px #ffffff18,0 2px 6px rgba(0,0,0,.20); }
 .status.preparing { background:#302817; color:#f2c774; }
 .archive-live-status.preparing { color:#f2c774; background:#302817; }
 @media(max-width:900px) {
-  .form-grid { grid-template-columns:minmax(148px,.72fr) minmax(0,1.4fr); }
-  .form-grid #addChannel { grid-column:1/-1; justify-self:start; }
+  .form-grid { grid-template-columns:156px minmax(130px,190px) minmax(190px,1fr); }
 }
 @media(max-width:560px) {
   .form-grid { grid-template-columns:minmax(0,1fr); }
@@ -919,7 +918,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
               <div class="form-grid">
                 <div class="field platform-field"><label for="newPlatform">Platform</label><div class="platform-picker"><span class="platform-picker-icon"><img id="newPlatformIcon" src="https://www.twitch.tv/favicon.ico" alt="" aria-hidden="true" referrerpolicy="no-referrer"><span id="newPlatformIconFallback" hidden>T</span></span><select id="newPlatform"><option value="twitch">Twitch</option><option value="kick">Kick</option><option value="vk">VK Video Live</option><option value="wtv">W.TV</option></select></div></div>
                 <div class="field"><label for="newChannel">Channel or URL</label><input id="newChannel" placeholder="name or channel URL" autocomplete="off"></div>
-                <button class="add-channel-button" id="addChannel" type="button"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><span>Add channel</span></button>
+                <button class="add-channel-button" id="addChannel" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8.5" cy="7.5" r="3.1"/><path d="M2.8 19c.6-3.1 2.5-4.8 5.7-4.8 2.4 0 4.1 1 5 2.9M18 5.2v8m-4-4h8"/></svg><span>Add channel</span></button>
               </div>
               <div class="help">Choose Twitch, Kick, VK Video Live or W.TV, then enter a channel name or URL. The channel's actual Quality options appear after it is detected LIVE. Enable Auto to start recording automatically.</div>
             </div>
