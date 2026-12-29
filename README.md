@@ -1,35 +1,176 @@
-# Stream Archive Manager
+<p align="center">
+  <img src="static/stream-archive-icon.svg" width="88" alt="Stream Archive Manager" />
+</p>
 
-**Version 2.4.0** raises CPU storyboard filtering and encoding from one thread each to a balanced count of up to eight per stage, depending on available logical cores. The dashboard now has a Cancel control that removes queued jobs or terminates the active FFmpeg process; partial temporary output is discarded.
+<h1 align="center">Stream Archive Manager</h1>
 
-**Version 2.3.7** further dims offline REC controls, moves each platform's channel count into a compact collapse capsule on the right, hides the divider handle until hover when chat is collapsed, and fine-tunes the timeline timers and centered Fullscreen control. Merge now probes source parts concurrently (the video remains stream-copied, so NVDEC does not apply). Storyboard uses NVDEC with CUDA downscaling where supported, multi-threaded CPU filtering/encoding, and automatic NVDEC/software fallbacks.
+<p align="center">
+  A local Windows application for monitoring live channels, recording video and chat, and managing searchable VOD archives.
+</p>
 
-**Version 2.3.6** adds an opaque red gradient splitter with a 12 px width and double the previous height. Dragging is limited vertically to the visible handle; the chat can be collapsed by releasing within the shrinking preview panel and restored from the right edge. Preparing is green, offline REC controls are muted and disabled, and each platform group in Channels can be collapsed.
+<p align="center">
+  <img src="https://img.shields.io/badge/version-2.4.0-238636?style=for-the-badge" alt="Version 2.4.0" />
+  <img src="https://img.shields.io/badge/platform-Windows%2011-0078D4?style=for-the-badge&logo=windows" alt="Windows 11" />
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10 or newer" />
+  <img src="https://img.shields.io/badge/player-Chrome%20%2B%20HTML5-EA4335?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Chrome and HTML5 Video" />
+</p>
 
-**Version 2.3.5** fixes the splitter indicator alignment: the pixel-snapped coordinate represents its center, so the 10 px bar is centered over the three grip dots again.
+<p align="center">
+  <a href="https://github.com/rellaxa/SAM-downloads/archive/refs/heads/main.zip"><strong>Download source ZIP</strong></a>
+  ·
+  <a href="README-RU.txt">Русская документация</a>
+  ·
+  <a href="CHANGELOG-EN.txt">Changelog</a>
+</p>
 
-**Version 2.3.4** keeps the visible splitter at a fixed 10 CSS px width while dragging by snapping its horizontal center to the device-pixel grid. The handle no longer shimmers as it moves; its drag hit area, color, and grip dots are unchanged.
+---
 
-**Version 2.3.3** places the three 4 px circular grip dots in one vertically centered flex group with a 3 px gap. The center-to-center distance is therefore exactly 7 px for both pairs.
+## Overview
 
-**Version 2.2.8** makes the splitter indicator fully opaque white and adjusts the right edge of the volume interaction zone to meet, without overlapping, the splitter hit area. The volume zone's left edge remains unchanged across desktop, intermediate, and narrow layouts.
+Stream Archive Manager (SAM) keeps track of live channels across **Twitch, Kick, VK Video Live, and W.TV**. When a channel goes live, SAM can record its video and chat in parallel, organize the session into an archive, and make the result available in its built-in browser player.
 
-**Version 2.2.7** adds an instant white resize indicator centered on the video/chat seam. Its height is twice the volume scale length (256 px, or 208 px on narrow screens), and its 8 px width is slightly greater than the volume rail thickness. The indicator moves with the seam and stays visible while resizing.
+The application runs locally. Its Python backend handles monitoring, recording workers, archive management, and the HTTP API. The dashboard and player run in Google Chrome.
 
-**Version 2.2.6** widens the invisible video/chat splitter hit area without moving the visible seam. Storyboard generation state survives periodic dashboard re-renders, keeping the button animated until all sheets are ready, then showing the ready checkmark.
+## Features
 
-**Version 2.1.3** changes the chat activity heatmap from bars to a smoothed YouTube-style curve with a translucent area fill, keeping the same one-second aggregation and passive canvas rendering.
+| Area | What it does |
+| --- | --- |
+| **Channel monitoring** | Monitor channels from all supported platforms, inspect live/offline states, and check stream details. |
+| **Recording** | Record video and chat in parallel, with per-channel quality and automatic-recording settings. |
+| **Live controls** | Start or stop a recording from the dashboard and track the active session. |
+| **Archive library** | Browse completed recordings, search the archive list, open source folders, and play saved VODs. |
+| **Remuxing** | Create MP4 files with FFmpeg stream copy. The video is not re-encoded. |
+| **Merge** | Find recording parts that may belong to one stream and combine selected parts without re-encoding. |
+| **Storyboard** | Generate thumbnail sheets for VOD preview and timeline navigation. Generation can be cancelled and its elapsed time is recorded. |
+| **Chat playback** | Browse recorded chat alongside video, adjust synchronization, and inspect chat activity on the timeline. |
+| **Storage monitor** | Check free and used space on the configured archive drive. |
 
-**Version 2.1.2** adds a chat activity heatmap to the player timeline. Message density is grouped into one-second buckets and drawn on a passive canvas layer; live chat updates incrementally, and the map does not participate in seeking.
+### Supported platforms
 
-**Version 2.1.1** opens the dashboard in a normal Google Chrome tab and switches
-playback to HTML5 Video. Chrome owns video decoding, A/V synchronization and presentation;
-the old libmpv/OpenGL overlay is no longer used by the normal launcher.
+- Twitch
+- Kick
+- VK Video Live
+- W.TV
 
-The channel list uses fixed-width, clickable avatar capsules with a quiet graphite gradient. Each capsule is 50 px high with a 40 px avatar and equal 5 px top, bottom and left spacing.
+Channel monitoring is separate from the **Auto record** setting: enabling Auto controls whether SAM starts recording automatically when a channel goes live. It does not remove the channel from monitoring.
 
-During long keyboard seeks, the seek capsule follows the latest requested destination through a smoothed requestAnimationFrame controller, independent of delayed decoded frames. The red played rail and capsule use the same interpolated position, with no positional CSS transition.
+## Video player
 
-On Windows 11 x64, install Python 3.10+ and Google Chrome, then start
-`Start-Stream-Archive-Manager.bat`. The app uses the configured `chrome_path`
-or `SAM_CHROME`, with the normal Chrome installation as fallback.
+SAM uses the installed **Google Chrome** browser and its native HTML5 Video pipeline for normal playback.
+
+- **Saved VODs** are served locally over HTTP with byte-range support. Chrome can buffer parts of a file and seek without loading the entire recording into memory.
+- **Live DVR** uses HLS.js and Media Source Extensions (MSE), with the video presented by the same HTML5 player.
+- **Chat** is displayed alongside the video and supports manual synchronization.
+- **Storyboard previews** provide thumbnails for recorded VODs when a storyboard is available.
+- **Live DVR preview** is generated from byte ranges of the growing `video.ts` file by FFmpeg. Preview segments are cached and duplicate concurrent requests are coalesced; it does not rely on a hidden HLS decoder.
+- **Timeline activity** visualizes chat message density without taking part in video seeking.
+
+HLS.js is loaded from a public CDN when Live DVR is opened, so playback of Live DVR requires access to jsDelivr or unpkg.
+
+## Storyboard generation
+
+The current release uses the **CPU-only FFmpeg pipeline**. CUDA and NVDEC are not used.
+
+- Filter and encoder thread counts are selected from the available logical CPU cores and capped at eight per stage.
+- WebP is preferred; JPEG is used as a fallback when the configured FFmpeg build does not provide the WebP encoder.
+- A running generation can be cancelled from the archive card. Queued work can also be removed before it starts.
+- The manager log reports the selected CPU thread count and elapsed generation time.
+- The storyboard `index.json` stores processing details, source-file information, generation duration, and start/completion timestamps.
+
+Storyboard files are stored inside the corresponding archive folder:
+
+```text
+archive/
+└── recording/
+    └── storyboard/
+        ├── index.json
+        ├── 000001.webp
+        ├── 000002.webp
+        └── ...
+```
+
+## Merge and remux
+
+SAM keeps video processing lossless where possible:
+
+- **Remux** moves the existing compressed streams into an MP4 container using FFmpeg `-c copy`.
+- **Merge** checks source parts with FFprobe, then joins compatible parts using FFmpeg stream copy.
+- The original source recordings are not re-encoded as part of the merge operation.
+
+Because these operations copy compressed packets instead of decoding and encoding the video, GPU video decoding does not accelerate the actual merge/remux step.
+
+## Quick start
+
+### Requirements
+
+- Windows 11 x64
+- 64-bit Python **3.10 or newer**
+- Google Chrome
+- FFmpeg and FFprobe for remuxing, merging, and storyboard generation
+- Streamlink and Chat Downloader where required by the selected platform and features
+
+External tool paths can be configured in **Settings**. The launcher checks for a suitable Python installation and starts the application.
+
+### Install and run
+
+**Option A: Download**
+
+1. Download the [latest source ZIP](https://github.com/rellaxa/SAM-downloads/archive/refs/heads/main.zip).
+2. Extract the archive to a folder.
+3. Run `Start-Stream-Archive-Manager.bat`.
+
+**Option B: Clone with Git**
+
+```powershell
+git clone https://github.com/rellaxa/SAM-downloads.git
+cd SAM-downloads
+.\Start-Stream-Archive-Manager.bat
+```
+
+### First launch
+
+1. Open **Settings** and check the archive directory and paths to external tools.
+2. Add channels from the **Channels** page.
+3. Choose a stream quality for each channel.
+4. Enable **Auto record** for channels that should start recording automatically, or use the **REC** control manually.
+5. Open **Archives** to play, merge, remux, or generate storyboards for completed recordings.
+
+The dashboard opens in a regular Chrome tab. Selecting Play opens the video player in a separate Chrome window.
+
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| `app.py` | Python backend, local HTTP API, monitoring, recording and archive workers |
+| `static/index.html` | Web dashboard |
+| `Kick-VOD-Player-v30.html` | Main player source |
+| `static/Kick-VOD-Player.html` | Player file served by the local application |
+| `Start-Stream-Archive-Manager.bat` | Windows launcher |
+| `VERSION.txt` | Application version |
+| `CHANGELOG-EN.txt` | English version history |
+| `CHANGELOG-RU.txt` | Russian version history |
+
+The application version and the player filename/version are maintained independently.
+
+## Playback notes
+
+HTML5 Video relies on codecs supported by the installed version of Google Chrome and the Windows media components. H.264/MP4 is the primary playback path. HEVC and other formats may require additional Windows media extensions or browser support.
+
+The normal Chrome/HTML5 mode does **not** require PySide6 WebEngine, VLC, libmpv, `mpv-2.dll`, or a separate OpenGL video surface. A legacy MPV diagnostic mode remains available for users who have installed its optional dependencies.
+
+## Contributing and issue reports
+
+Bug reports are most useful when they include:
+
+- The SAM version and Windows version.
+- The platform and the affected channel or archive.
+- Relevant entries from the **manager** log.
+- The FFmpeg/FFprobe version and the configured executable paths, when the issue involves media processing.
+
+Please remove access tokens, private URLs, and other sensitive information before posting logs.
+
+---
+
+<p align="center">
+  <sub>Stream Archive Manager · Version 2.4.0</sub>
+</p>
