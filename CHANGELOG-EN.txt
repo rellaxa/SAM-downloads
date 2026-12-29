@@ -1,3 +1,8 @@
+2.2.4
+- Corrected the Add channel row proportions: the platform selector is a compact rectangle, the channel input is narrower and Add channel has more width. Changed the Add channel button to a blue rounded-rectangle with a clear user-plus icon.
+- Restored white channel names and neutral hover highlights on channel and All archives controls. Removed the unrequested chat search button.
+- Restored thumbnail decoding for VODs without storyboards. Preview-frame position now updates immediately from pointer coordinates, independently of image loading; the visible seek playhead is updated synchronously while decoder requests remain coalesced.
+
 2.2.3
 - Matched the channel pill and All archives control to the Remove channel graphite/red treatment; removed the All archives inner shadow. Redesigned Add channel with a platform icon selector and an add icon. New channels always use Best quality.
 - Added a distinct PREPARING state to the channel row and LIVE archive card until the first playable HLS segment is ready. The recording timer now starts only after the first video bytes are written.

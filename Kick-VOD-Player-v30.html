@@ -584,8 +584,6 @@
 .chat-panel { border-left:0 !important; }
 .chat-actions { gap:8px; padding:8px 9px; }
 .chat-action-divider { display:none; }
-.chat-action-btn.chat-search-action { flex:0 0 42px; width:42px; min-width:42px; padding:8px; }
-.chat-search-action svg { width:19px; height:19px; }
 .chat-font-settings { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:2px 0 9px; margin-bottom:8px; border-bottom:1px solid #2b333e; }
 .chat-font-settings > strong { color:#e7edf5; font-size:12px; font-weight:650; white-space:nowrap; }
 .chat-font-settings .chat-font-control { flex:0 1 auto; background:rgba(255,255,255,.045); }
@@ -761,9 +759,6 @@
         <div class="chat-actions" aria-label="Chat controls">
           <button id="syncToggle" class="chat-action-btn" type="button" aria-expanded="false" title="Open chat settings and synchronization">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5.5 3v-3H4.5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/><path d="M7 10h10M7 14h7"/></svg><span>Chat</span>
-          </button>
-          <button id="searchToggle" class="chat-action-btn chat-search-action" type="button" title="Search chat" aria-label="Search chat">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
           </button>
           <button id="openAnotherArchive" class="chat-action-btn" type="button" title="Choose video, chat and metadata for another recording">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h8.2L19 10v9.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19V6a1.5 1.5 0 0 1 1-1.5Z"/><path d="M13 4.5V10h6"/><path d="m9 13 4 2.5-4 2.5z"/></svg><span>Choose stream</span>
@@ -1898,9 +1893,12 @@
     // Native mode already gets that frame from libmpv; its hidden decoder is
     // only a lower-rate source for the small hover card.
     if (scrubActive && !window.__SAM_NATIVE_MODE) {
-      // Preserve the full-resolution seek-frame overlay, but do not pass a
-      // thumbnail target into the small hover card when no storyboard exists.
-      queueAccurateSeekPreviewFrame(targetTime, 'scrub');
+      if ((liveMode && liveThumbnailUrl) || storyboardFrame !== null) {
+        queueAccurateSeekPreviewFrame(targetTime, 'scrub');
+      } else {
+        sequence = ++thumbnailRequestSequence;
+        queueAccurateSeekPreviewFrame(targetTime, 'scrub', {token, sequence});
+      }
     }
 
     // Dedupe before queueing native thumbnail work. Otherwise every pointer
@@ -1909,21 +1907,11 @@
     if (key === lastTimelinePreviewKey) return;
     lastTimelinePreviewKey = key;
 
-    if (!sequence) sequence = ++thumbnailRequestSequence;
-    // A VOD without a generated storyboard uses a stable black hover card.
-    // Pointer position and time are already updated independently above; do not
-    // wait for the hidden decoder just to move this small preview frame.
-    if (!liveMode && !storyboardManifest) {
-      const blankKey = `vod:blank:${videoObjectUrl || thumbnailToken}`;
-      if (lastTimelinePreviewKey !== blankKey) {
-        previewCtx.fillStyle = '#080a0d';
-        previewCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
-      }
-      lastTimelinePreviewKey = blankKey;
-      timelinePreview.classList.remove('waiting-frame');
-      return;
+    if (scrubActive && window.__SAM_NATIVE_MODE && !liveMode && storyboardFrame === null) {
+      sequence = ++thumbnailRequestSequence;
+      queueThumbnailFrame(targetTime, key, token, sequence);
     }
-
+    if (!sequence) sequence = ++thumbnailRequestSequence;
     // Keep the last valid storyboard image visible while another sheet is loading.
     // The full sheet set is preloaded in the background, so a sheet miss should be rare.
     if (storyboardFrame === null && (!liveMode || !livePreviewHasFrame)) timelinePreview.classList.add('waiting-frame');
@@ -1958,11 +1946,15 @@
   }
   function scheduleTimelinePreview(eventOrPoint) {
     latestTimelinePointer = { clientX:eventOrPoint.clientX };
+    if (!timelinePointerInside && !scrubActive) return;
+
+    // Move the card and time label directly from the pointer event. Thumbnail
+    // decoding is queued separately and can never delay the preview geometry.
+    updateTimelinePreviewPosition(latestTimelinePointer);
     if (timelinePositionFrame) return;
     timelinePositionFrame = requestAnimationFrame(() => {
       timelinePositionFrame = 0;
-      if (!timelinePointerInside || !latestTimelinePointer) return;
-      updateTimelinePreviewPosition(latestTimelinePointer);
+      if ((!timelinePointerInside && !scrubActive) || !latestTimelinePointer) return;
       updateTimelinePreview(latestTimelinePointer);
     });
   }
@@ -1971,6 +1963,7 @@
     if (timelinePointerInside && latestTimelinePointer) scheduleTimelinePreview(latestTimelinePointer);
   }
   function leaveTimelinePreview() {
+    if (scrubActive) return;
     timelinePointerInside = false;
     latestTimelinePointer = null;
     latestTimelineTargetTime = null;
@@ -2210,7 +2203,7 @@
     }
     updateScrubFromPointer(event.clientX);
   }
-  function updateScrubFromPointer(clientX) {
+  function updateScrubFromPointer(clientX, requestMediaSeek = true) {
     if (!scrubActive || !scrubBounds || !scrubRect || scrubRect.width <= 0) return;
     const ratio = Math.max(0, Math.min(1, (clientX - scrubRect.left) / scrubRect.width));
     const target = scrubBounds.start + scrubBounds.duration * ratio;
@@ -2219,7 +2212,7 @@
     // Ask the primary decoder for an approximate frame immediately. Requests
     // are coalesced by the native bridge, so obsolete pointer positions do not
     // build a queue behind the latest one.
-    if (window.__SAM_NATIVE_MODE && typeof video.fastSeek === 'function') {
+    if (requestMediaSeek && window.__SAM_NATIVE_MODE && typeof video.fastSeek === 'function') {
       video.fastSeek(target);
     }
     updateScrubSeekControls(target, scrubBounds);
@@ -2268,14 +2261,22 @@
     scrubWasPlaying = false;
     updateSeekControls();
     if (Number.isFinite(target)) scheduleChatRender(true, target, 0);
-    if (timelinePointerInside && latestTimelinePointer) {
+    if (seekRow.matches(':hover') && latestTimelinePointer) {
+      timelinePointerInside = true;
       lastTimelinePreviewKey = null;
       scheduleTimelinePreview(latestTimelinePointer);
+    } else {
+      leaveTimelinePreview();
     }
   }
   seekRow.addEventListener('pointerdown', beginSeekScrub);
   seekRow.addEventListener('pointermove', event => {
-    if (scrubActive && event.pointerId === scrubPointerId) queueScrubPointerUpdate(event.clientX);
+    if (scrubActive && event.pointerId === scrubPointerId) {
+      // Update the visible playhead synchronously with the mouse. The RAF below
+      // coalesces only the decoder request; frame loading never gates the thumb.
+      updateScrubFromPointer(event.clientX, false);
+      queueScrubPointerUpdate(event.clientX);
+    }
   });
   seekRow.addEventListener('pointerup', event => { void endSeekScrub(event); });
   seekRow.addEventListener('pointercancel', event => { void endSeekScrub(event); });
@@ -3460,11 +3461,6 @@
     $('chatFontValue').textContent = String(chatFontSize);
     $('chatFontSize').title = `Chat font size: ${chatFontSize} px`;
     $('chatFontSize').setAttribute('aria-valuetext', `${chatFontSize} pixels`);
-  });
-  $('searchToggle').addEventListener('click', () => {
-    const opened = $('chatTools').classList.toggle('open');
-    if (opened) $('search').focus();
-    else { $('search').value = ''; lastRenderedIndex = -1; renderChat(true); }
   });
   document.addEventListener('keydown', (event) => {
     const tag = event.target?.tagName;
