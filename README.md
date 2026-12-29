@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.2.9** changes the splitter indicator to grey and shortens the right side of the volume interaction area by 16 px, preserving its left edge. The mute-button hover target no longer extends to the right.
+**Version 2.3.0** shortens the right side of the volume interaction area by another 6 px while preserving its left edge. The visible splitter indicator is now dark grey and 10 px wide; the invisible drag target is unchanged.
 
 **Version 2.2.8** makes the splitter indicator fully opaque white and adjusts the right edge of the volume interaction zone to meet, without overlapping, the splitter hit area. The volume zone's left edge remains unchanged across desktop, intermediate, and narrow layouts.
 
