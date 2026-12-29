@@ -607,20 +607,22 @@
   transform:translate(-50%,-50%); border-radius:999px;
   background:#d1d5db; opacity:0; pointer-events:none;
 }
-.splitter-grip-dot {
+.splitter-grip {
   position:absolute; z-index:2; left:50%; top:50%;
-  width:4px; height:4px; border-radius:50%;
-  background:#fff; opacity:0; transform:translate(-50%,-50%);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:3px; opacity:0; transform:translate(-50%,-50%);
   pointer-events:none;
 }
-.splitter-grip-dot-top { top:calc(50% - 7px); }
-.splitter-grip-dot-bottom { top:calc(50% + 7px); }
+.splitter-grip-dot {
+  display:block; flex:0 0 4px; width:4px; height:4px;
+  border-radius:50%; background:#fff;
+}
 .splitter:hover::after,
 .splitter:focus-visible::after,
 .workspace-grid.resizing .splitter::after,
-.splitter:hover .splitter-grip-dot,
-.splitter:focus-visible .splitter-grip-dot,
-.workspace-grid.resizing .splitter .splitter-grip-dot { opacity:1; }
+.splitter:hover .splitter-grip,
+.splitter:focus-visible .splitter-grip,
+.workspace-grid.resizing .splitter .splitter-grip { opacity:1; }
 </style>
 </head>
 <body>
@@ -770,9 +772,11 @@
       <div id="splitter" class="splitter" role="separator" aria-label="Resize chat panel"
            aria-orientation="vertical" aria-valuemin="13" aria-valuemax="40" aria-valuenow="15"
            tabindex="0" title="Drag to resize the chat panel; double-click to reset to 15%">
-        <span class="splitter-grip-dot splitter-grip-dot-top" aria-hidden="true"></span>
-        <span class="splitter-grip-dot" aria-hidden="true"></span>
-        <span class="splitter-grip-dot splitter-grip-dot-bottom" aria-hidden="true"></span>
+        <span class="splitter-grip" aria-hidden="true">
+          <span class="splitter-grip-dot"></span>
+          <span class="splitter-grip-dot"></span>
+          <span class="splitter-grip-dot"></span>
+        </span>
       </div>
 
       <section class="panel chat-panel">

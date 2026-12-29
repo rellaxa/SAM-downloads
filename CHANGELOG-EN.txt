@@ -1,3 +1,6 @@
+2.3.3
+- Put the three 4 px circular grip dots in one vertically centered flex group with a 3 px gap. Both center-to-center distances are now set by the same layout rule and are exactly 7 px.
+
 2.3.2
 - Replaced gradient-based grip marks with three separate 4 px circular elements using border-radius:50%. Increased vertical center-to-center spacing from 5 to 7 px.
 

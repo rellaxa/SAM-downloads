@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.3.2** replaces the splitter's gradient-based grip marks with three separate 4 px circular elements, spaced 7 px center-to-center vertically.
+**Version 2.3.3** places the three 4 px circular grip dots in one vertically centered flex group with a 3 px gap. The center-to-center distance is therefore exactly 7 px for both pairs.
 
 **Version 2.2.8** makes the splitter indicator fully opaque white and adjusts the right edge of the volume interaction zone to meet, without overlapping, the splitter hit area. The volume zone's left edge remains unchanged across desktop, intermediate, and narrow layouts.
 
