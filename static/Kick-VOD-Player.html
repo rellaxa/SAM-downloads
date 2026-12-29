@@ -1278,6 +1278,8 @@
     drawChatActivityMap();
   }
   function hideTimelinePreview() {
+    if (timelineThumbnailIdleTimer) window.clearTimeout(timelineThumbnailIdleTimer);
+    timelineThumbnailIdleTimer = 0;
     thumbnailActive = false;
     thumbnailToken++;
     pendingThumbnailRequest = null;
@@ -1753,19 +1755,16 @@
     return !!request && request.token === thumbnailToken &&
       request.sequence === thumbnailRequestSequence && thumbnailActive && !timelinePreview.hidden;
   }
-  const THUMBNAIL_SEEK_RETARGET_INTERVAL_MS = 64;
   const SCRUB_THUMBNAIL_SEEK_RETARGET_INTERVAL_MS = 110;
   let lastThumbnailSeekRetargetAt = 0;
   function retargetActiveThumbnailSeek(targetTime) {
-    // Keep the single-seek pump for VODs without a storyboard. A newer pointer
-    // position can replace its in-flight seek without starting concurrent decoders.
+    // Retargeting is reserved for an intentional drag. Hover preview requests
+    // must finish their single seek instead of constantly chasing pointer motion.
+    if (!scrubActive) return;
     const pv = thumbnailVideo;
     if (!pv || !pv.seeking || pv.readyState < 1) return;
     const now = performance.now();
-    const retargetInterval = scrubActive
-      ? SCRUB_THUMBNAIL_SEEK_RETARGET_INTERVAL_MS
-      : THUMBNAIL_SEEK_RETARGET_INTERVAL_MS;
-    if (now - lastThumbnailSeekRetargetAt < retargetInterval) return;
+    if (now - lastThumbnailSeekRetargetAt < SCRUB_THUMBNAIL_SEEK_RETARGET_INTERVAL_MS) return;
     lastThumbnailSeekRetargetAt = now;
     const safeTime = getThumbnailSeekTime(pv, targetTime);
     if (!Number.isFinite(safeTime) || Math.abs((Number(pv.currentTime) || 0) - safeTime) < 0.12) return;
@@ -1776,10 +1775,10 @@
     } catch {}
   }
   function queueThumbnailFrame(targetTime, key, token, sequence) {
-    // Keep exactly one waiting request and retarget an active seek at most once
-    // per 64 ms. Stale frames are still discarded by the request sequence.
+    // Keep exactly one waiting request. Only an intentional scrub may retarget
+    // an active seek; ordinary hover requests never chase the pointer.
     pendingThumbnailRequest = { targetTime, key, token, sequence };
-    retargetActiveThumbnailSeek(targetTime);
+    if (scrubActive) retargetActiveThumbnailSeek(targetTime);
     if (!thumbnailPumpRunning) void processThumbnailRequests();
   }
   async function processThumbnailRequests() {
@@ -1831,6 +1830,8 @@
     }
   }
   let timelinePositionFrame = 0;
+  let timelineThumbnailIdleTimer = 0;
+  const TIMELINE_THUMBNAIL_IDLE_MS = 140;
   let latestTimelinePointer = null;
   let timelinePointerInside = false;
   let timelinePreviewGeometry = null;
@@ -1948,9 +1949,38 @@
     latestTimelinePointer = { clientX:eventOrPoint.clientX };
     if (!timelinePointerInside && !scrubActive) return;
 
-    // Move the card and time label directly from the pointer event. Thumbnail
-    // decoding is queued separately and can never delay the preview geometry.
+    // The preview frame and time label follow the pointer synchronously. For a
+    // storyboardless VOD, sample a thumbnail only after the pointer has rested:
+    // repeatedly seeking a second hidden decoder competes with active playback.
     updateTimelinePreviewPosition(latestTimelinePointer);
+
+    if (!scrubActive && !liveMode && !storyboardManifest) {
+      if (timelinePositionFrame) {
+        cancelAnimationFrame(timelinePositionFrame);
+        timelinePositionFrame = 0;
+      }
+      if (timelineThumbnailIdleTimer) window.clearTimeout(timelineThumbnailIdleTimer);
+
+      // Invalidate in-flight/queued hover frames so an old seek cannot paint
+      // while the pointer is moving. The active decoder is allowed to finish
+      // its single seek, but it is never retargeted to chase the cursor.
+      thumbnailRequestSequence++;
+      pendingThumbnailRequest = null;
+      lastTimelinePreviewKey = null;
+
+      timelineThumbnailIdleTimer = window.setTimeout(() => {
+        timelineThumbnailIdleTimer = 0;
+        if (!timelinePointerInside || scrubActive || !latestTimelinePointer ||
+            liveMode || storyboardManifest) return;
+        updateTimelinePreview(latestTimelinePointer);
+      }, TIMELINE_THUMBNAIL_IDLE_MS);
+      return;
+    }
+
+    if (timelineThumbnailIdleTimer) {
+      window.clearTimeout(timelineThumbnailIdleTimer);
+      timelineThumbnailIdleTimer = 0;
+    }
     if (timelinePositionFrame) return;
     timelinePositionFrame = requestAnimationFrame(() => {
       timelinePositionFrame = 0;
@@ -2184,6 +2214,8 @@
     scrubRect = seekRow.getBoundingClientRect();
     scrubWasPlaying = !video.paused;
     scrubActive = true;
+    if (timelineThumbnailIdleTimer) window.clearTimeout(timelineThumbnailIdleTimer);
+    timelineThumbnailIdleTimer = 0;
     scrubBounds = bounds;
     scrubTarget = null;
     cancelScheduledChatRender();
@@ -2382,7 +2414,7 @@
   let cancelActiveThumbnailOperation = null;
   let pendingThumbnailRequest = null;
   let lastThumbnailFrameAt = 0;
-  const THUMBNAIL_FRAME_INTERVAL_MS = 80;
+  const THUMBNAIL_FRAME_INTERVAL_MS = 220;
   let thumbnailToken = 0;
   let thumbnailActive = false;
   let thumbnailRequestSequence = 0;

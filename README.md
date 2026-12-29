@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.2.4** corrects the dashboard form proportions and button styling, restores neutral channel and archive hover states, and decouples preview positioning and seek-playhead updates from asynchronous thumbnail decoding.
+**Version 2.2.5** gives the Channel or URL field the remaining width and keeps Add channel at a fixed compact width. For storyboardless VOD, the preview frame follows pointer events immediately while thumbnail decoding is delayed until the pointer rests; stale hover requests are invalidated and active hover seeks are no longer retargeted. Scrubbing remains separate.
 
 **Version 2.1.3** changes the chat activity heatmap from bars to a smoothed YouTube-style curve with a translucent area fill, keeping the same one-second aggregation and passive canvas rendering.
 

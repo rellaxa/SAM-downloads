@@ -1,3 +1,7 @@
+2.2.5
+- Corrected the Add channel grid: the Channel or URL field now receives the remaining width, while the button stays fixed at 190 px.
+- For storyboardless VOD, the preview frame and time label move directly with pointer events. Thumbnail decoding waits until the pointer rests for 140 ms; pointer movement invalidates stale requests, and an in-flight hover seek is no longer retargeted to chase the cursor. The separate scrub path is preserved.
+
 2.2.4
 - Corrected the Add channel row proportions: the platform selector is a compact rectangle, the channel input is narrower and Add channel has more width. Changed the Add channel button to a blue rounded-rectangle with a clear user-plus icon.
 - Restored white channel names and neutral hover highlights on channel and All archives controls. Removed the unrequested chat search button.
