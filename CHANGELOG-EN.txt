@@ -1,3 +1,7 @@
+2.4.0
+- Increased CPU storyboard filter and encoder threading with a balanced allocation, capped at 8 threads per stage. The selected thread count is stored in index.json and included in the manager log.
+- Added storyboard cancellation: queued jobs are removed from the queue, active FFmpeg is terminated, and incomplete temporary output is discarded without touching an existing completed storyboard.
+
 2.3.9
 - Removed the background capsule from platform labels; only the platform icon and name remain. Removed the inner outline and highlight from disabled REC buttons.
 - Restored the original CPU-only storyboard FFmpeg pipeline with one filter thread and one encoder thread; CUDA/NVDEC are no longer used. Each successful storyboard index now stores processing_mode "cpu", generation_seconds, and generation start/completion timestamps. Bumped the processing version so storyboards made by the GPU pipeline are regenerated on CPU.

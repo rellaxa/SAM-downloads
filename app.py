@@ -46,6 +46,10 @@ CONFIG_PATH = APP_DIR / "config.json"
 LIVE_RECHECK_SECONDS = 300
 
 
+class StoryboardGenerationCancelled(Exception):
+    """Raised when a user explicitly cancels a storyboard generation job."""
+
+
 def read_text_shared_delete(path: Path, encoding: str = "utf-8", errors: str = "strict") -> str:
     """Read a live HLS manifest while allowing FFmpeg to atomically replace it on Windows.
 
@@ -569,6 +573,8 @@ class Manager:
         self._storyboard_queue: queue.Queue[tuple[str, str]] = queue.Queue()
         self._storyboard_queued: set[str] = set()
         self._storyboard_status: dict[str, dict[str, Any]] = {}
+        self._storyboard_cancel_requested: set[str] = set()
+        self._storyboard_processes: dict[str, subprocess.Popen] = {}
         self.storyboard_thread = threading.Thread(
             target=self._storyboard_worker, name="StoryboardGenerator", daemon=True
         )
@@ -2949,7 +2955,7 @@ class Manager:
                 current = self._storyboard_status.get(key) or {}
                 state = current.get("state")
                 retry_at = float(current.get("retry_at") or 0)
-                if state in {"queued", "generating"}:
+                if state in {"queued", "generating", "cancelling", "finalizing"}:
                     return {"state": state}
                 if state == "error" and time.monotonic() < retry_at:
                     return {"state": "error", "error": current.get("error") or "Storyboard generation failed."}
@@ -3042,40 +3048,148 @@ class Manager:
             pass
         raise RuntimeError("Could not determine the MP4 duration with FFprobe or archive metadata.")
 
-    def _run_storyboard_ffmpeg(self, command: list[str], timeout: int, log_path: Path) -> tuple[int, str]:
-        """Run FFmpeg with shutdown/timeout handling so the app never leaves an orphan worker."""
+    def _remove_queued_storyboard_locked(self, key: str) -> bool:
+        """Remove one waiting storyboard task and keep Queue task accounting consistent."""
+        pending = self._storyboard_queue
+        with pending.mutex:
+            for index, item in enumerate(pending.queue):
+                if item[0] != key:
+                    continue
+                del pending.queue[index]
+                pending.unfinished_tasks -= 1
+                if pending.unfinished_tasks == 0:
+                    pending.all_tasks_done.notify_all()
+                pending.not_full.notify()
+                return True
+        return False
+
+    def cancel_archive_storyboard(self, key: str) -> dict[str, Any]:
+        """Cancel a queued or running storyboard without touching completed archives."""
+        key = str(key or "")
+        if not key:
+            return {"state": "idle"}
+
+        process = None
+        with self.lock:
+            current = dict(self._storyboard_status.get(key) or {})
+            state = current.get("state")
+
+            if state == "queued":
+                removed = self._remove_queued_storyboard_locked(key)
+                if removed:
+                    self._storyboard_queued.discard(key)
+                    self._storyboard_cancel_requested.discard(key)
+                else:
+                    # The worker has dequeued the item and will observe this flag before work starts.
+                    self._storyboard_cancel_requested.add(key)
+                self._storyboard_status[key] = {
+                    "state": "cancelled",
+                    "cancelled_at": time.monotonic(),
+                }
+                return {"state": "cancelled"}
+
+            if state == "generating":
+                self._storyboard_cancel_requested.add(key)
+                process = self._storyboard_processes.get(key)
+                self._storyboard_status[key] = {**current, "state": "cancelling"}
+            elif state in {"cancelling", "finalizing", "cancelled"}:
+                return current
+            else:
+                return {"state": state or "idle"}
+
+        if process is not None:
+            try:
+                process.terminate()
+            except Exception:
+                # The process may have exited between the status check and terminate().
+                pass
+        return {"state": "cancelling"}
+
+    def _raise_if_storyboard_cancelled(self, key: str) -> None:
+        with self.lock:
+            cancelled = key in self._storyboard_cancel_requested
+        if cancelled:
+            raise StoryboardGenerationCancelled("Storyboard generation was cancelled by the user.")
+
+    def _begin_storyboard_finalizing(self, key: str) -> None:
+        """Close the cancellation window before publishing a completed storyboard."""
+        with self.lock:
+            if key in self._storyboard_cancel_requested:
+                raise StoryboardGenerationCancelled("Storyboard generation was cancelled by the user.")
+            current = dict(self._storyboard_status.get(key) or {})
+            self._storyboard_status[key] = {**current, "state": "finalizing"}
+
+    @staticmethod
+    def _terminate_storyboard_process(process: subprocess.Popen) -> None:
+        """Stop FFmpeg and reap it, escalating to kill only if terminate stalls."""
+        if process.poll() is not None:
+            return
+        try:
+            process.terminate()
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                process.kill()
+                process.wait(timeout=5)
+            except Exception:
+                pass
+        except Exception:
+            try:
+                process.kill()
+                process.wait(timeout=5)
+            except Exception:
+                pass
+
+    def _run_storyboard_ffmpeg(self, key: str, command: list[str], timeout: int,
+                               log_path: Path) -> tuple[int, str]:
+        """Run FFmpeg with shutdown, timeout and user-cancellation handling."""
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         if os.name == "nt":
             creationflags |= getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
         with log_path.open("w", encoding="utf-8", errors="replace") as log_file:
             process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=log_file, creationflags=creationflags)
-            started = time.monotonic()
-            while process.poll() is None:
-                if self.stop_event.is_set():
-                    try:
-                        process.terminate()
-                        process.wait(timeout=5)
-                    except Exception:
-                        try:
-                            process.kill()
-                            process.wait(timeout=5)
-                        except Exception:
-                            pass
-                    raise RuntimeError("Storyboard generation was stopped because Stream Archive Manager is shutting down.")
-                if time.monotonic() - started > timeout:
-                    try:
-                        process.terminate()
-                        process.wait(timeout=5)
-                    except Exception:
-                        try:
-                            process.kill()
-                            process.wait(timeout=5)
-                        except Exception:
-                            pass
-                    raise RuntimeError("FFmpeg exceeded the storyboard generation time limit.")
-                self.stop_event.wait(0.5)
-            return_code = int(process.returncode or 0)
+            with self.lock:
+                self._storyboard_processes[key] = process
+                cancelled_before_start = key in self._storyboard_cancel_requested
+            try:
+                if cancelled_before_start:
+                    self._terminate_storyboard_process(process)
+                    raise StoryboardGenerationCancelled(
+                        "Storyboard generation was cancelled by the user."
+                    )
+
+                started = time.monotonic()
+                while process.poll() is None:
+                    with self.lock:
+                        cancelled = key in self._storyboard_cancel_requested
+                    if cancelled:
+                        self._terminate_storyboard_process(process)
+                        raise StoryboardGenerationCancelled(
+                            "Storyboard generation was cancelled by the user."
+                        )
+                    if self.stop_event.is_set():
+                        self._terminate_storyboard_process(process)
+                        raise RuntimeError(
+                            "Storyboard generation was stopped because Stream Archive Manager is shutting down."
+                        )
+                    if time.monotonic() - started > timeout:
+                        self._terminate_storyboard_process(process)
+                        raise RuntimeError("FFmpeg exceeded the storyboard generation time limit.")
+                    time.sleep(0.25)
+
+                with self.lock:
+                    cancelled = key in self._storyboard_cancel_requested
+                if cancelled:
+                    raise StoryboardGenerationCancelled(
+                        "Storyboard generation was cancelled by the user."
+                    )
+                return_code = int(process.returncode or 0)
+            finally:
+                with self.lock:
+                    if self._storyboard_processes.get(key) is process:
+                        self._storyboard_processes.pop(key, None)
+
         try:
             detail = log_path.read_text(encoding="utf-8", errors="replace")[-6000:]
         except OSError:
@@ -3100,6 +3214,7 @@ class Manager:
             raise RuntimeError("FFmpeg was not found. Set its path in Settings to generate storyboards.")
 
         duration = self._probe_storyboard_duration(video_path, metadata)
+        self._raise_if_storyboard_cancelled(key)
         source_stat = video_path.stat()
         interval = float(self.STORYBOARD_INTERVAL_SECONDS)
         frame_count = max(1, int(math.ceil(duration / interval - 1e-9)))
@@ -3119,6 +3234,8 @@ class Manager:
                 f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
             )
             timeout = max(1800, min(86400, int(duration * 3 + 600)))
+            # Reserve roughly half the logical cores for filters and half for encoding.
+            thread_count = max(1, min((os.cpu_count() or 2) // 2, 8))
 
             def run_cpu_attempt(extension: str) -> tuple[int, str, list[Path]]:
                 attempt_dir = temp_dir / extension
@@ -3132,10 +3249,11 @@ class Manager:
                     ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
                     "-i", str(video_path),
                     "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
-                    "-filter_threads", "1", "-threads", "1", *codec_args, "-f", "image2", pattern,
+                    "-filter_threads", str(thread_count), "-threads", str(thread_count),
+                    *codec_args, "-f", "image2", pattern,
                 ]
                 return_code, detail = self._run_storyboard_ffmpeg(
-                    command, timeout, attempt_dir / f"ffmpeg-{extension}.log"
+                    key, command, timeout, attempt_dir / f"ffmpeg-{extension}.log"
                 )
                 sheet_paths = sorted(attempt_dir.glob(f"*.{extension}"))
                 if return_code == 0 and not sheet_paths:
@@ -3144,15 +3262,19 @@ class Manager:
                 return return_code, detail, sheet_paths
 
             return_code, ffmpeg_detail, sheet_paths = run_cpu_attempt("webp")
+            self._raise_if_storyboard_cancelled(key)
             if return_code != 0 and any(token in ffmpeg_detail.lower() for token in (
                 "unknown encoder 'libwebp'", "encoder 'libwebp' not found", "unknown encoder: libwebp"
             )):
                 image_extension = "jpg"
+                self._raise_if_storyboard_cancelled(key)
                 return_code, ffmpeg_detail, sheet_paths = run_cpu_attempt("jpg")
+            self._raise_if_storyboard_cancelled(key)
             if return_code != 0:
                 detail = (ffmpeg_detail or "FFmpeg could not generate storyboard images.")[-1800:]
                 raise RuntimeError(detail)
 
+            self._begin_storyboard_finalizing(key)
             sheet_paths = sorted(sheet_paths, key=lambda path: path.name)
             latest_stat = video_path.stat()
             if latest_stat.st_size != source_stat.st_size or latest_stat.st_mtime_ns != source_stat.st_mtime_ns:
@@ -3194,6 +3316,7 @@ class Manager:
                 "duration_seconds": duration,
                 "image_format": image_extension,
                 "processing_mode": "cpu",
+                "processing_threads": thread_count,
                 "generation_seconds": round(max(0.0, time.monotonic() - started_at), 3),
                 "source": {
                     "file": video_path.name,
@@ -3222,6 +3345,7 @@ class Manager:
                 "duration_seconds": duration,
                 "image_format": image_extension,
                 "processing_mode": "cpu",
+                "processing_threads": thread_count,
             }
         finally:
             if temp_dir.exists():
@@ -3234,11 +3358,32 @@ class Manager:
                 key, raw_session_dir = self._storyboard_queue.get(timeout=0.5)
             except queue.Empty:
                 continue
+
             session_dir = Path(raw_session_dir)
-            generation_started = time.monotonic()
-            generation_started_utc = iso_utc()
             with self.lock:
-                self._storyboard_status[key] = {"state": "generating", "started_at": generation_started}
+                cancelled_before_start = key in self._storyboard_cancel_requested
+                if cancelled_before_start:
+                    self._storyboard_cancel_requested.discard(key)
+                    self._storyboard_queued.discard(key)
+                    current = dict(self._storyboard_status.get(key) or {})
+                    self._storyboard_status[key] = {
+                        **current,
+                        "state": "cancelled",
+                        "cancelled_at": time.monotonic(),
+                    }
+                else:
+                    generation_started = time.monotonic()
+                    self._storyboard_status[key] = {
+                        "state": "generating",
+                        "started_at": generation_started,
+                    }
+
+            if cancelled_before_start:
+                self._add_log("manager", f"Storyboard generation cancelled before start for {session_dir.name}.")
+                self._storyboard_queue.task_done()
+                continue
+
+            generation_started_utc = iso_utc()
             try:
                 result = self._generate_archive_storyboard(key, session_dir, generation_started)
                 completed_at = time.monotonic()
@@ -3269,7 +3414,22 @@ class Manager:
                 self._add_log(
                     "manager",
                     f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s) · "
-                    f"CPU · {generation_seconds:.2f} s."
+                    f"CPU · {result.get('processing_threads', 1)} threads · {generation_seconds:.2f} s."
+                )
+            except StoryboardGenerationCancelled:
+                completed_at = time.monotonic()
+                generation_seconds = max(0.0, completed_at - generation_started)
+                with self.lock:
+                    self._storyboard_status[key] = {
+                        "state": "cancelled",
+                        "generation_seconds": round(generation_seconds, 3),
+                        "started_at": generation_started,
+                        "completed_at": completed_at,
+                        "cancelled_at": completed_at,
+                    }
+                self._add_log(
+                    "manager",
+                    f"Storyboard generation cancelled for {session_dir.name} after {generation_seconds:.2f} s."
                 )
             except Exception as exc:
                 message = str(exc).strip() or type(exc).__name__
@@ -3291,6 +3451,8 @@ class Manager:
                 )
             finally:
                 with self.lock:
+                    self._storyboard_cancel_requested.discard(key)
+                    self._storyboard_processes.pop(key, None)
                     self._storyboard_queued.discard(key)
                 self._storyboard_queue.task_done()
 
@@ -3305,7 +3467,7 @@ class Manager:
             return {"state": "ready", "manifest": manifest}
         with self.lock:
             current = dict(self._storyboard_status.get(key) or {})
-        if current.get("state") in {"queued", "generating", "error"}:
+        if current.get("state") in {"queued", "generating", "cancelling", "finalizing", "cancelled", "error"}:
             return current
         return {"state": "idle"}
 
@@ -4230,7 +4392,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.3.9"
+    server_version = "StreamArchiveManager/2.4.0"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4605,6 +4767,10 @@ class Handler(BaseHTTPRequestHandler):
                 key = str(payload.get("key") or "")
                 self._send_json(MANAGER.request_archive_storyboard(key))
                 return
+            if path == "/api/archive-storyboard-cancel":
+                key = str(payload.get("key") or "")
+                self._send_json(MANAGER.cancel_archive_storyboard(key))
+                return
             if path == "/api/archive/merge-suggestions":
                 self._send_json({"groups": MANAGER.merge_suggestions()})
                 return
@@ -4669,7 +4835,7 @@ def main() -> None:
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
     mpv_mode = "--mpv" in sys.argv
     server.mpv_mode = mpv_mode
-    print("Stream Archive Manager 2.3.9")
+    print("Stream Archive Manager 2.4.0")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")

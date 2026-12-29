@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stream Archive Manager 2.3.9</title>
+<title>Stream Archive Manager 2.4.0</title>
 <link rel="icon" type="image/svg+xml" href="/static/stream-archive-icon.svg">
 <style>
 :root{color-scheme:dark;--bg:#0b0d11;--panel:#141820;--panel2:#1a202a;--line:#29313d;--text:#eef2f7;--muted:#929daa;--green:#32c48d;--red:#f16e79;--yellow:#e4b45c;--blue:#48a0f4;--shadow:0 12px 35px #0005}
@@ -92,6 +92,20 @@
   background:linear-gradient(180deg,#20553e,#173d2e);
   box-shadow:inset 0 1px #ffffff20,0 2px 7px #0e4b3033;
 }
+.archive-actions .archive-storyboard-controls { display:inline-flex; align-items:center; gap:5px; }
+.archive-actions .archive-storyboard-cancel {
+  width:30px; height:30px; min-height:30px; padding:0; flex:0 0 30px;
+  display:inline-flex; align-items:center; justify-content:center;
+  border-radius:50%; border:1px solid #79505a;
+  background:linear-gradient(180deg,#4a2a31,#321f26);
+  color:#ffb1b8; line-height:1;
+  box-shadow:inset 0 1px #ffffff12,0 2px 6px #0003;
+}
+.archive-actions .archive-storyboard-cancel svg { width:15px; height:15px; display:block; }
+.archive-actions .archive-storyboard-cancel:hover:not(:disabled) {
+  border-color:#a96b76; background:linear-gradient(180deg,#60343d,#48272f); color:#fff0f2;
+}
+.archive-actions .archive-storyboard-cancel[hidden] { display:none !important; }
 
 /* Compact, tactile toggle switch for per-channel automatic recording. */
 .channel-toggles { display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-width:120px; }
@@ -1043,7 +1057,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
       </div></section>
       <section class="panel"><div class="panel-head"><h2>Detected components</h2></div><div class="panel-body"><div class="tool-list" id="settingsTools"></div></div></section>
     </section>
-    <div class="footnote">Stream Archive Manager 2.3.9 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
+    <div class="footnote">Stream Archive Manager 2.4.0 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
   </main>
 </div>
 <div class="toast" id="toast"></div>
@@ -1065,22 +1079,35 @@ const storyboardButtonIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="
 const storyboardReadyIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5.5 12.5 4.1 4.1L19 7.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function setStoryboardButtonState(key,state){
   if(state)storyboardButtonStates.set(key,state);else storyboardButtonStates.delete(key);
+  const active=['loading','cancelling','finalizing'].includes(state);
+  const cancellable=state==='loading';
   document.querySelectorAll('[data-storyboard]').forEach(button=>{
     if(button.dataset.storyboard!==key)return;
-    const loading=state==='loading',ready=state==='ready';
-    button.classList.toggle('loading',loading);
+    const ready=state==='ready';
+    button.classList.toggle('loading',active);
     button.classList.toggle('ready',ready);
-    button.disabled=loading;
+    button.disabled=active;
     button.innerHTML=ready?storyboardReadyIcon:storyboardButtonIcon;
-    button.title=loading?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording';
-    button.setAttribute('aria-label',loading?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard');
-    if(loading)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');
+    button.title=state==='cancelling'?'Cancelling storyboard generation':state==='finalizing'?'Finishing storyboard':active?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording';
+    button.setAttribute('aria-label',state==='cancelling'?'Cancelling storyboard':state==='finalizing'?'Finishing storyboard':active?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard');
+    if(active)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');
+  });
+  document.querySelectorAll('[data-storyboard-cancel]').forEach(button=>{
+    if(button.dataset.storyboardCancel!==key)return;
+    button.hidden=!cancellable;
+    button.disabled=!cancellable;
   });
 }
 function storyboardButtonMarkup(key){
   const state=storyboardButtonStates.get(key)||'';
-  const loading=state==='loading',ready=state==='ready';
-  return `<button class="archive-storyboard-action${loading?' loading':''}${ready?' ready':''}" data-storyboard="${esc(key)}" title="${loading?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording'}" aria-label="${loading?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard'}"${loading?' disabled aria-busy="true"':''}>${ready?storyboardReadyIcon:storyboardButtonIcon}</button>`;
+  const active=['loading','cancelling','finalizing'].includes(state),ready=state==='ready';
+  const cancellable=state==='loading';
+  const mainClass='archive-storyboard-action'+(active?' loading':'')+(ready?' ready':'');
+  const mainTitle=active?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording';
+  const mainLabel=active?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard';
+  const mainButton='<button class="'+mainClass+'" data-storyboard="'+esc(key)+'" title="'+mainTitle+'" aria-label="'+mainLabel+'"'+(active?' disabled aria-busy="true"':'')+'>'+(ready?storyboardReadyIcon:storyboardButtonIcon)+'</button>';
+  const cancelButton='<button type="button" class="archive-storyboard-cancel" data-storyboard-cancel="'+esc(key)+'" title="Cancel storyboard generation" aria-label="Cancel storyboard generation"'+(cancellable?'':' hidden')+'><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor"/></svg></button>';
+  return '<span class="archive-storyboard-controls">'+mainButton+cancelButton+'</span>';
 }
 
 const pages = {
@@ -1435,13 +1462,32 @@ function renderArchives(targetId,items){
       if(result.state==='error')throw new Error(result.error||'Could not start storyboard generation.');
       const deadline=Date.now()+24*60*60*1000;
       while(Date.now()<deadline){
-        await new Promise(resolve=>setTimeout(resolve,2000));
-        const state=await api(`/api/archive-storyboard?key=${encodeURIComponent(key)}`);
+        await new Promise(resolve=>setTimeout(resolve,1500));
+        const state=await api('/api/archive-storyboard?key='+encodeURIComponent(key));
         if(state.state==='ready'){setStoryboardButtonState(key,'ready');toast('Storyboard generated successfully.');return;}
+        if(state.state==='cancelled'){setStoryboardButtonState(key,'');return;}
+        if(state.state==='cancelling'){setStoryboardButtonState(key,'cancelling');continue;}
+        if(state.state==='finalizing'){setStoryboardButtonState(key,'finalizing');continue;}
+        if(state.state==='queued'||state.state==='generating'){setStoryboardButtonState(key,'loading');continue;}
         if(state.state==='error')throw new Error(state.error||'Storyboard generation failed.');
       }
       throw new Error('Storyboard generation is taking longer than expected.');
     }catch(e){setStoryboardButtonState(key,'');toast(e.message,true);}
+  }));
+  el.querySelectorAll('[data-storyboard-cancel]').forEach(b=>b.addEventListener('click',async()=>{
+    const key=b.dataset.storyboardCancel;
+    b.disabled=true;
+    try{
+      const result=await api('/api/archive-storyboard-cancel',{method:'POST',body:JSON.stringify({key})});
+      if(result.state==='cancelled'){setStoryboardButtonState(key,'');toast('Storyboard generation cancelled.');return;}
+      if(result.state==='ready'){setStoryboardButtonState(key,'ready');toast('Storyboard finished before cancellation was accepted.');return;}
+      if(result.state==='finalizing'){setStoryboardButtonState(key,'finalizing');return;}
+      if(result.state==='idle'){setStoryboardButtonState(key,'');return;}
+      setStoryboardButtonState(key,'cancelling');
+    }catch(e){
+      setStoryboardButtonState(key,'loading');
+      toast(e.message,true);
+    }
   }));
   el.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{const key=b.dataset.delete;b.disabled=true;try{const result=await api(`/api/archive/${encodeURIComponent(key)}`,{method:'DELETE'});toast(result.message||'Archive deleted.');await refresh();}catch(e){b.disabled=false;toast(e.message,true);}}));
 }
