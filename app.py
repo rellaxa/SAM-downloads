@@ -3107,97 +3107,98 @@ class Manager:
                 shutil.rmtree(stale_dir, ignore_errors=True)
         temp_dir = session_dir / f".storyboard-tmp-{uuid.uuid4().hex}"
         temp_dir.mkdir(parents=True, exist_ok=False)
-        image_extension = "webp"
-        thread_count = max(2, min(os.cpu_count() or 2, 8))
-        software_video_filter = (
-            f"fps=1/{interval:g}:round=down,"
-            f"scale={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:force_original_aspect_ratio=decrease,"
-            f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
-            f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
-        )
-        # Prefer NVDEC plus CUDA downscaling so only 320x180 frames cross back
-        # to system memory. Fall back to NVDEC with software filters, then to
-        # full software decoding when the FFmpeg build or source codec lacks CUDA.
-        cuda_video_filter = (
-            f"scale_cuda={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:"
-            "force_original_aspect_ratio=decrease:format=nv12,"
-            "hwdownload,format=nv12,"
-            f"fps=1/{interval:g}:round=down,"
-            f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
-            f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
-        )
-        acceleration_modes = (
-            ("nvdec_cuda_scale", ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"], cuda_video_filter),
-            ("nvdec", ["-hwaccel", "cuda"], software_video_filter),
-            ("software", [], software_video_filter),
-        )
-        timeout = max(1800, min(86400, int(duration * 3 + 600)))
-
-        def run_storyboard_attempt(mode: str, input_options: list[str], video_filter: str,
-                                   extension: str) -> tuple[int, str, Path, list[Path]]:
-            attempt_dir = temp_dir / f"{mode}-{extension}"
-            attempt_dir.mkdir(parents=True, exist_ok=True)
-            pattern = str(attempt_dir / f"%06d.{extension}")
-            if extension == "webp":
-                codec_args = ["-c:v", "libwebp", "-quality", "76", "-compression_level", "4"]
-            else:
-                codec_args = ["-c:v", "mjpeg", "-q:v", "5"]
-            command = [
-                ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-                "-filter_threads", str(thread_count), *input_options, "-i", str(video_path),
-                "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
-                "-threads", str(thread_count), *codec_args, "-f", "image2", pattern,
-            ]
-            return_code, detail = self._run_storyboard_ffmpeg(
-                command, timeout, attempt_dir / f"ffmpeg-{mode}-{extension}.log"
+        try:
+            image_extension = "webp"
+            thread_count = max(2, min(os.cpu_count() or 2, 8))
+            software_video_filter = (
+                f"fps=1/{interval:g}:round=down,"
+                f"scale={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:force_original_aspect_ratio=decrease,"
+                f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
+                f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
             )
-            sheet_paths = sorted(attempt_dir.glob(f"*.{extension}"))
-            if return_code == 0 and not sheet_paths:
-                return_code = 1
-                detail = "FFmpeg completed without producing storyboard sheets."
-            return return_code, detail, attempt_dir, sheet_paths
-
-        def missing_webp_encoder(detail: str) -> bool:
-            lowered = detail.lower()
-            return any(token in lowered for token in (
-                "unknown encoder 'libwebp'", "encoder 'libwebp' not found", "unknown encoder: libwebp"
-            ))
-
-        selected_attempt: tuple[str, str, Path, list[Path]] | None = None
-        last_ffmpeg_detail = ""
-        for mode, input_options, video_filter in acceleration_modes:
-            return_code, ffmpeg_detail, attempt_dir, sheet_paths = run_storyboard_attempt(
-                mode, input_options, video_filter, "webp"
+            # Prefer NVDEC plus CUDA downscaling so only 320x180 frames cross back
+            # to system memory. Fall back to NVDEC with software filters, then to
+            # full software decoding when the FFmpeg build or source codec lacks CUDA.
+            cuda_video_filter = (
+                f"scale_cuda={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:"
+                "force_original_aspect_ratio=decrease:format=nv12,"
+                "hwdownload,format=nv12,"
+                f"fps=1/{interval:g}:round=down,"
+                f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
+                f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
             )
-            if return_code == 0:
-                selected_attempt = (mode, "webp", attempt_dir, sheet_paths)
-                break
-            last_ffmpeg_detail = ffmpeg_detail
-            if missing_webp_encoder(ffmpeg_detail):
-                return_code, jpeg_detail, jpeg_dir, jpeg_paths = run_storyboard_attempt(
-                    mode, input_options, video_filter, "jpg"
+            acceleration_modes = (
+                ("nvdec_cuda_scale", ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"], cuda_video_filter),
+                ("nvdec", ["-hwaccel", "cuda"], software_video_filter),
+                ("software", [], software_video_filter),
+            )
+            timeout = max(1800, min(86400, int(duration * 3 + 600)))
+
+            def run_storyboard_attempt(mode: str, input_options: list[str], video_filter: str,
+                                       extension: str) -> tuple[int, str, Path, list[Path]]:
+                attempt_dir = temp_dir / f"{mode}-{extension}"
+                attempt_dir.mkdir(parents=True, exist_ok=True)
+                pattern = str(attempt_dir / f"%06d.{extension}")
+                if extension == "webp":
+                    codec_args = ["-c:v", "libwebp", "-quality", "76", "-compression_level", "4"]
+                else:
+                    codec_args = ["-c:v", "mjpeg", "-q:v", "5"]
+                command = [
+                    ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                    "-filter_threads", str(thread_count), *input_options, "-i", str(video_path),
+                    "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
+                    "-threads", str(thread_count), *codec_args, "-f", "image2", pattern,
+                ]
+                return_code, detail = self._run_storyboard_ffmpeg(
+                    command, timeout, attempt_dir / f"ffmpeg-{mode}-{extension}.log"
+                )
+                sheet_paths = sorted(attempt_dir.glob(f"*.{extension}"))
+                if return_code == 0 and not sheet_paths:
+                    return_code = 1
+                    detail = "FFmpeg completed without producing storyboard sheets."
+                return return_code, detail, attempt_dir, sheet_paths
+
+            def missing_webp_encoder(detail: str) -> bool:
+                lowered = detail.lower()
+                return any(token in lowered for token in (
+                    "unknown encoder 'libwebp'", "encoder 'libwebp' not found", "unknown encoder: libwebp"
+                ))
+
+            selected_attempt: tuple[str, str, Path, list[Path]] | None = None
+            last_ffmpeg_detail = ""
+            for mode, input_options, video_filter in acceleration_modes:
+                return_code, ffmpeg_detail, attempt_dir, sheet_paths = run_storyboard_attempt(
+                    mode, input_options, video_filter, "webp"
                 )
                 if return_code == 0:
-                    selected_attempt = (mode, "jpg", jpeg_dir, jpeg_paths)
+                    selected_attempt = (mode, "webp", attempt_dir, sheet_paths)
                     break
-                last_ffmpeg_detail = jpeg_detail or last_ffmpeg_detail
+                last_ffmpeg_detail = ffmpeg_detail
+                if missing_webp_encoder(ffmpeg_detail):
+                    return_code, jpeg_detail, jpeg_dir, jpeg_paths = run_storyboard_attempt(
+                        mode, input_options, video_filter, "jpg"
+                    )
+                    if return_code == 0:
+                        selected_attempt = (mode, "jpg", jpeg_dir, jpeg_paths)
+                        break
+                    last_ffmpeg_detail = jpeg_detail or last_ffmpeg_detail
 
-        if selected_attempt is None:
-            detail = (last_ffmpeg_detail or "FFmpeg could not generate storyboard images.")[-1800:]
-            raise RuntimeError(detail)
+            if selected_attempt is None:
+                detail = (last_ffmpeg_detail or "FFmpeg could not generate storyboard images.")[-1800:]
+                raise RuntimeError(detail)
 
-        processing_mode, image_extension, selected_dir, selected_paths = selected_attempt
-        sheet_paths = []
-        for source_path in selected_paths:
-            destination = temp_dir / source_path.name
-            source_path.replace(destination)
-            sheet_paths.append(destination)
-        # Discard failed attempt logs and temporary folders before committing
-        # the completed storyboard directory.
-        for child_dir in list(temp_dir.iterdir()):
-            if child_dir.is_dir():
-                shutil.rmtree(child_dir, ignore_errors=True)
-        sheet_paths.sort(key=lambda path: path.name)
+            processing_mode, image_extension, selected_dir, selected_paths = selected_attempt
+            sheet_paths = []
+            for source_path in selected_paths:
+                destination = temp_dir / source_path.name
+                source_path.replace(destination)
+                sheet_paths.append(destination)
+            # Discard failed attempt logs and temporary folders before committing
+            # the completed storyboard directory.
+            for child_dir in list(temp_dir.iterdir()):
+                if child_dir.is_dir():
+                    shutil.rmtree(child_dir, ignore_errors=True)
+            sheet_paths.sort(key=lambda path: path.name)
             latest_stat = video_path.stat()
             if latest_stat.st_size != source_stat.st_size or latest_stat.st_mtime_ns != source_stat.st_mtime_ns:
                 raise RuntimeError("The source MP4 changed during storyboard generation; the result was discarded.")
