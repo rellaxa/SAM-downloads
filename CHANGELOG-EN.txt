@@ -1,3 +1,6 @@
+2.2.8
+- Made the splitter indicator fully opaque white. Adjusted the right edge of the volume interaction zone to meet, but not overlap, the splitter hit area; the left edge stays at exactly the same position on desktop, intermediate, and narrow layouts.
+
 2.2.7
 - Added an instant white vertical resize indicator centered on the video/chat seam. Its height is twice the volume scale length (256 px, or 208 px on narrow screens), and its width is 8 px versus the volume rail's 6 px. It stays aligned with the seam while resizing and has no appearance delay.
 
