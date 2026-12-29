@@ -605,11 +605,22 @@
   content:""; position:absolute; z-index:1; top:50%; left:50%; display:block;
   width:10px; height:calc(var(--volume-scale-length,128px) + var(--volume-scale-length,128px));
   transform:translate(-50%,-50%); border-radius:999px;
-  background:radial-gradient(circle,#fff 1.5px,transparent 1.6px) center calc(50% - 5px)/4px 4px no-repeat,radial-gradient(circle,#fff 1.5px,transparent 1.6px) center 50%/4px 4px no-repeat,radial-gradient(circle,#fff 1.5px,transparent 1.6px) center calc(50% + 5px)/4px 4px no-repeat,#d1d5db; opacity:0; pointer-events:none;
+  background:#d1d5db; opacity:0; pointer-events:none;
 }
+.splitter-grip-dot {
+  position:absolute; z-index:2; left:50%; top:50%;
+  width:4px; height:4px; border-radius:50%;
+  background:#fff; opacity:0; transform:translate(-50%,-50%);
+  pointer-events:none;
+}
+.splitter-grip-dot-top { top:calc(50% - 7px); }
+.splitter-grip-dot-bottom { top:calc(50% + 7px); }
 .splitter:hover::after,
 .splitter:focus-visible::after,
-.workspace-grid.resizing .splitter::after { opacity:1; }
+.workspace-grid.resizing .splitter::after,
+.splitter:hover .splitter-grip-dot,
+.splitter:focus-visible .splitter-grip-dot,
+.workspace-grid.resizing .splitter .splitter-grip-dot { opacity:1; }
 </style>
 </head>
 <body>
@@ -758,7 +769,11 @@
 
       <div id="splitter" class="splitter" role="separator" aria-label="Resize chat panel"
            aria-orientation="vertical" aria-valuemin="13" aria-valuemax="40" aria-valuenow="15"
-           tabindex="0" title="Drag to resize the chat panel; double-click to reset to 15%"></div>
+           tabindex="0" title="Drag to resize the chat panel; double-click to reset to 15%">
+        <span class="splitter-grip-dot splitter-grip-dot-top" aria-hidden="true"></span>
+        <span class="splitter-grip-dot" aria-hidden="true"></span>
+        <span class="splitter-grip-dot splitter-grip-dot-bottom" aria-hidden="true"></span>
+      </div>
 
       <section class="panel chat-panel">
         <div class="chat-internal-state" hidden aria-hidden="true">

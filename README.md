@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.3.1** shortens the right side of the volume interaction area by another 6 px while preserving its left edge. The visible splitter indicator is light grey, 10 px wide, and has three centered white grip dots.
+**Version 2.3.2** replaces the splitter's gradient-based grip marks with three separate 4 px circular elements, spaced 7 px center-to-center vertically.
 
 **Version 2.2.8** makes the splitter indicator fully opaque white and adjusts the right edge of the volume interaction zone to meet, without overlapping, the splitter hit area. The volume zone's left edge remains unchanged across desktop, intermediate, and narrow layouts.
 

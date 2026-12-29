@@ -1,3 +1,6 @@
+2.3.2
+- Replaced gradient-based grip marks with three separate 4 px circular elements using border-radius:50%. Increased vertical center-to-center spacing from 5 to 7 px.
+
 2.3.1
 - Shortened the right side of the volume interaction zone by another 6 px while preserving its left edge. Changed the visible splitter indicator to light grey and added three centered white grip dots; its 10 px width and invisible drag target are unchanged.
 
