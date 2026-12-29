@@ -1,3 +1,6 @@
+2.2.7
+- Added an instant white vertical resize indicator centered on the video/chat seam. Its height is twice the volume scale length (256 px, or 208 px on narrow screens), and its width is 8 px versus the volume rail's 6 px. It stays aligned with the seam while resizing and has no appearance delay.
+
 2.2.6
 - Widened the invisible video/chat splitter hit area while keeping its center aligned to the existing seam; panel geometry and the visible join are unchanged.
 - Storyboard loading/ready state is now stored independently of rendered cards, so the button keeps animating through periodic dashboard refreshes until all storyboard sheets are complete, then switches to the checkmark.

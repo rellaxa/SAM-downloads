@@ -8,6 +8,8 @@
 <style>
   :root {
     color-scheme: dark;
+    --volume-scale-length:128px;
+    --volume-scale-half:64px;
     --bg: #08090b;
     --chat-bg: #101216;
     --line: #272b32;
@@ -394,7 +396,7 @@
     100% { opacity:1; transform:translateX(-50%) scale(1); }
   }
   #volumeBar {
-    --volume:100%; position:absolute; left:-64px; top:0; width:128px; height:6px;
+    --volume:100%; position:absolute; left:calc(0px - var(--volume-scale-half,64px)); top:0; width:var(--volume-scale-length,128px); height:6px;
     margin:0; padding:0; appearance:none; -webkit-appearance:none;
     transform:rotate(-90deg); transform-origin:center;
     cursor:pointer; touch-action:none; border:0; outline:0; border-radius:99px;
@@ -543,6 +545,7 @@
     .sync-range-head { margin-bottom:0; }
   }
   @media (max-width: 560px) {
+    :root { --volume-scale-length:104px; --volume-scale-half:52px; }
     .load-shell { padding:20px; }
     .loader-brand-icon { width:48px; height:48px; flex-basis:48px; }
     .loader-brand-icon svg { width:25px; height:25px; }
@@ -570,7 +573,6 @@
     .volume-axis { top:66px; }
     .volume-step-hint.plus { top:-79px; }
     .volume-step-hint.minus { top:105px; }
-    #volumeBar { width:104px; left:-52px; top:0; }
     .volume-percent { top:67px; font-size:12px; }
     .chat-head { padding:0 8px; }
     .chat-list { padding:6px 7px; }
@@ -591,6 +593,17 @@
   .workspace-grid { grid-template-columns:minmax(0,1fr) minmax(180px,var(--chat-width,32%)); }
   .splitter { right:calc(var(--chat-width,32%) - 10px); width:20px; }
 }
+/* The visible resize handle is centered on the same axis as the invisible hit target.
+   Its length follows the vertical volume scale: exactly twice its 128px/104px length. */
+.splitter::after {
+  content:""; position:absolute; z-index:1; top:50%; left:50%; display:block;
+  width:8px; height:calc(var(--volume-scale-length,128px) + var(--volume-scale-length,128px));
+  transform:translate(-50%,-50%); border-radius:999px;
+  background:rgba(255,255,255,.72); opacity:0; pointer-events:none;
+}
+.splitter:hover::after,
+.splitter:focus-visible::after,
+.workspace-grid.resizing .splitter::after { opacity:1; }
 </style>
 </head>
 <body>
