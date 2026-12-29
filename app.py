@@ -3260,19 +3260,43 @@ class Manager:
             except queue.Empty:
                 continue
             session_dir = Path(raw_session_dir)
+            generation_started = time.monotonic()
             with self.lock:
-                self._storyboard_status[key] = {"state": "generating", "started_at": time.monotonic()}
+                self._storyboard_status[key] = {"state": "generating", "started_at": generation_started}
             try:
                 result = self._generate_archive_storyboard(key, session_dir)
+                completed_at = time.monotonic()
+                generation_seconds = max(0.0, completed_at - generation_started)
                 with self.lock:
-                    self._storyboard_status[key] = {**result, "completed_at": time.monotonic()}
-                self._add_log("manager", f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s) · {result.get('processing_mode', 'software')}.")
+                    self._storyboard_status[key] = {
+                        **result,
+                        "generation_seconds": round(generation_seconds, 3),
+                        "started_at": generation_started,
+                        "completed_at": completed_at,
+                    }
+                self._add_log(
+                    "manager",
+                    f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s) · "
+                    f"{result.get('processing_mode', 'software')} · {generation_seconds:.2f} s."
+                )
             except Exception as exc:
                 message = str(exc).strip() or type(exc).__name__
+                completed_at = time.monotonic()
+                generation_seconds = max(0.0, completed_at - generation_started)
                 with self.lock:
-                    self._storyboard_status[key] = {"state": "error", "error": message,
-                                                     "retry_at": time.monotonic() + 60.0}
-                self._add_log("manager", f"Storyboard generation failed for {session_dir.name}: {message[-500:]}")
+                    self._storyboard_status[key] = {
+                        "state": "error",
+                        "error": message,
+                        "generation_seconds": round(generation_seconds, 3),
+                        "started_at": generation_started,
+                        "completed_at": completed_at,
+                        "retry_at": completed_at + 60.0,
+                    }
+                self._add_log(
+                    "manager",
+                    f"Storyboard generation failed for {session_dir.name} after "
+                    f"{generation_seconds:.2f} s: {message[-500:]}"
+                )
             finally:
                 with self.lock:
                     self._storyboard_queued.discard(key)
@@ -4214,7 +4238,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.3.7"
+    server_version = "StreamArchiveManager/2.3.8"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4653,7 +4677,7 @@ def main() -> None:
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
     mpv_mode = "--mpv" in sys.argv
     server.mpv_mode = mpv_mode
-    print("Stream Archive Manager 2.0.7")
+    print("Stream Archive Manager 2.3.8")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")

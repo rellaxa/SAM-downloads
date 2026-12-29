@@ -1,3 +1,7 @@
+2.3.8
+- Restored the separate platform label on the left. The channel count now sits inside the collapse button at the far right of the table.
+- Added a storyboard generation duration metric in the manager log, in seconds, for both successful and failed runs. The selected processing mode is logged alongside the elapsed time; the GPU/NVDEC pipeline and fallback order are unchanged.
+
 2.3.7
 - Dimmed disabled REC controls for offline channels further. Moved platform collapse capsules to the right-hand side and placed the channel count inside each shorter capsule without changing platform favicon or label sizing.
 - In collapsed-chat mode, hide the divider and grip until the pointer hovers or focuses the restore handle. Moved the current and duration timers 3 px closer to the seek track without shifting neighboring controls, and centered Fullscreen with equal spacing between the duration timer and Mute.

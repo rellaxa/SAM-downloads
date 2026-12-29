@@ -205,13 +205,22 @@
 .channel-table .row-actions .action-button:focus-visible { outline:2px solid #78baff; outline-offset:2px; }
 .platform-empty { padding:15px 13px !important; color:#818e9e; font-size:12px; text-align:left; }
 .platform-divider td {
-  display:flex; align-items:center; justify-content:space-between; gap:12px;
-  height:auto; padding:7px 13px; background:#171e27; color:#d5dde7;
+  height:auto; padding:7px 13px; background:transparent; color:#d5dde7;
   font-weight:700; font-size:11px; letter-spacing:.35px; border-top:1px solid #354151;
+}
+.platform-header {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  width:100%; min-height:36px;
+}
+.platform-header .platform-label {
+  display:inline-flex; flex:0 1 auto; align-items:center; gap:8px;
+  min-height:32px; padding:6px 12px; border:0; border-radius:999px;
+  background:#202833; color:#aeb9c7; font-size:11px; font-weight:700;
+  line-height:1.35; letter-spacing:.35px; white-space:nowrap;
 }
 .platform-disclosure {
   display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; gap:7px;
-  min-height:26px; margin-left:auto; padding:3px 9px; border:0; border-radius:999px;
+  min-height:26px; margin:0; padding:3px 9px; border:0; border-radius:999px;
   background:#202833; color:#aeb9c7; font-size:11px; font-weight:700;
   line-height:1.25; text-align:center; box-shadow:none; cursor:pointer;
   transition:background .15s,color .15s;
@@ -220,7 +229,9 @@
   border:0; background:#2b3543; color:#eaf3ff; outline:none; box-shadow:none;
 }
 .platform-disclosure .platform-count {
-  color:inherit; font-size:11px; font-weight:650; letter-spacing:0; white-space:nowrap;
+  position:static; transform:none; float:none; margin:0;
+  color:inherit; font-size:11px; font-weight:650; letter-spacing:0;
+  line-height:1.2; white-space:nowrap;
 }
 .platform-disclosure-arrow {
   width:14px; height:14px; flex:0 0 14px; fill:none;
@@ -834,13 +845,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
 }
 .channel-table .row-actions .primary-action-slot > .status.stopping .dot { width:6px; height:6px; flex:0 0 6px; }
 
-/* Center the channel count vertically against the platform label and move it
-   slightly inward from the right edge. */
-.channel-table .platform-divider td { position:relative; }
-.channel-table .platform-divider .platform-count {
-  position:absolute; top:50%; right:28px; transform:translateY(-50%);
-  float:none; margin:0; line-height:1.2;
-}
+
 
 
 
@@ -1208,7 +1213,7 @@ function renderChannels(targetId,rows){
     const groupRows=sortChannelRows(rows.filter(row=>(row.platform||'kick')===platform.key));
     const count=groupRows.length;
     const collapsed=collapsedChannelPlatforms.has(platform.key);
-    const divider=`<tr class="platform-divider"><td colspan="5"><span class="platform-label">${platform.icon}<span>${platform.label}</span></span><button type="button" class="platform-disclosure" data-platform-collapse="${platform.key}" aria-expanded="${!collapsed}" title="${collapsed?'Expand':'Collapse'} ${platform.label} channels"><span class="platform-count">${count} ${count===1?'channel':'channels'}</span><svg class="platform-disclosure-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button></td></tr>`;
+    const divider=`<tr class="platform-divider"><td colspan="5"><div class="platform-header"><span class="platform-label">${platform.icon}<span>${platform.label}</span></span><button type="button" class="platform-disclosure" data-platform-collapse="${platform.key}" aria-expanded="${!collapsed}" title="${collapsed?'Expand':'Collapse'} ${platform.label} channels"><span class="platform-count">${count} ${count===1?'channel':'channels'}</span><svg class="platform-disclosure-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button></div></td></tr>`;
     if(collapsed) return divider;
     if(!count) return `${divider}<tr><td colspan="5" class="platform-empty">No ${platform.label} channels yet.</td></tr>`;
     return divider+groupRows.map(r=>{
