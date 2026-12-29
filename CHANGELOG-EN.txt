@@ -1,3 +1,7 @@
+2.3.9
+- Removed the background capsule from platform labels; only the platform icon and name remain. Removed the inner outline and highlight from disabled REC buttons.
+- Restored the original CPU-only storyboard FFmpeg pipeline with one filter thread and one encoder thread; CUDA/NVDEC are no longer used. Each successful storyboard index now stores processing_mode "cpu", generation_seconds, and generation start/completion timestamps. Bumped the processing version so storyboards made by the GPU pipeline are regenerated on CPU.
+
 2.3.8
 - Restored the separate platform label on the left. The channel count now sits inside the collapse button at the far right of the table.
 - Added a storyboard generation duration metric in the manager log, in seconds, for both successful and failed runs. The selected processing mode is logged alongside the elapsed time; the GPU/NVDEC pipeline and fallback order are unchanged.

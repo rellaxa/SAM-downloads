@@ -2900,7 +2900,7 @@ class Manager:
             stat = video_path.stat()
             index = load_json(index_path, {})
             if (not isinstance(index, dict) or index.get("format_version") != 1
-                    or index.get("processing_version") != 2):
+                    or index.get("processing_version") != 3):
                 return None
             source = index.get("source") or {}
             if (int(source.get("size_bytes") or -1) != stat.st_size
@@ -3082,8 +3082,10 @@ class Manager:
             detail = ""
         return return_code, detail
 
-    def _generate_archive_storyboard(self, key: str, session_dir: Path) -> dict[str, Any]:
-        """Create tiled WebP storyboard sheets from one completed MP4 using a single FFmpeg pass."""
+    def _generate_archive_storyboard(self, key: str, session_dir: Path,
+                                     generation_started: float | None = None) -> dict[str, Any]:
+        """Create tiled WebP storyboard sheets using the original CPU-only FFmpeg path."""
+        started_at = time.monotonic() if generation_started is None else generation_started
         video_path = self._storyboard_source_path(session_dir)
         metadata = load_json(session_dir / "metadata.json", {}) or {}
         if not isinstance(metadata, dict) or not metadata.get("stopped_utc"):
@@ -3110,34 +3112,16 @@ class Manager:
         temp_dir.mkdir(parents=True, exist_ok=False)
         try:
             image_extension = "webp"
-            thread_count = max(2, min(os.cpu_count() or 2, 8))
-            software_video_filter = (
+            video_filter = (
                 f"fps=1/{interval:g}:round=down,"
                 f"scale={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:force_original_aspect_ratio=decrease,"
                 f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
                 f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
             )
-            # Prefer NVDEC plus CUDA downscaling so only 320x180 frames cross back
-            # to system memory. Fall back to NVDEC with software filters, then to
-            # full software decoding when the FFmpeg build or source codec lacks CUDA.
-            cuda_video_filter = (
-                f"scale_cuda={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:"
-                "force_original_aspect_ratio=decrease:format=nv12,"
-                "hwdownload,format=nv12,"
-                f"fps=1/{interval:g}:round=down,"
-                f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
-                f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
-            )
-            acceleration_modes = (
-                ("nvdec_cuda_scale", ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"], cuda_video_filter),
-                ("nvdec", ["-hwaccel", "cuda"], software_video_filter),
-                ("software", [], software_video_filter),
-            )
             timeout = max(1800, min(86400, int(duration * 3 + 600)))
 
-            def run_storyboard_attempt(mode: str, input_options: list[str], video_filter: str,
-                                       extension: str) -> tuple[int, str, Path, list[Path]]:
-                attempt_dir = temp_dir / f"{mode}-{extension}"
+            def run_cpu_attempt(extension: str) -> tuple[int, str, list[Path]]:
+                attempt_dir = temp_dir / extension
                 attempt_dir.mkdir(parents=True, exist_ok=True)
                 pattern = str(attempt_dir / f"%06d.{extension}")
                 if extension == "webp":
@@ -3146,60 +3130,30 @@ class Manager:
                     codec_args = ["-c:v", "mjpeg", "-q:v", "5"]
                 command = [
                     ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-                    "-filter_threads", str(thread_count), *input_options, "-i", str(video_path),
+                    "-i", str(video_path),
                     "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
-                    "-threads", str(thread_count), *codec_args, "-f", "image2", pattern,
+                    "-filter_threads", "1", "-threads", "1", *codec_args, "-f", "image2", pattern,
                 ]
                 return_code, detail = self._run_storyboard_ffmpeg(
-                    command, timeout, attempt_dir / f"ffmpeg-{mode}-{extension}.log"
+                    command, timeout, attempt_dir / f"ffmpeg-{extension}.log"
                 )
                 sheet_paths = sorted(attempt_dir.glob(f"*.{extension}"))
                 if return_code == 0 and not sheet_paths:
                     return_code = 1
                     detail = "FFmpeg completed without producing storyboard sheets."
-                return return_code, detail, attempt_dir, sheet_paths
+                return return_code, detail, sheet_paths
 
-            def missing_webp_encoder(detail: str) -> bool:
-                lowered = detail.lower()
-                return any(token in lowered for token in (
-                    "unknown encoder 'libwebp'", "encoder 'libwebp' not found", "unknown encoder: libwebp"
-                ))
-
-            selected_attempt: tuple[str, str, Path, list[Path]] | None = None
-            last_ffmpeg_detail = ""
-            for mode, input_options, video_filter in acceleration_modes:
-                return_code, ffmpeg_detail, attempt_dir, sheet_paths = run_storyboard_attempt(
-                    mode, input_options, video_filter, "webp"
-                )
-                if return_code == 0:
-                    selected_attempt = (mode, "webp", attempt_dir, sheet_paths)
-                    break
-                last_ffmpeg_detail = ffmpeg_detail
-                if missing_webp_encoder(ffmpeg_detail):
-                    return_code, jpeg_detail, jpeg_dir, jpeg_paths = run_storyboard_attempt(
-                        mode, input_options, video_filter, "jpg"
-                    )
-                    if return_code == 0:
-                        selected_attempt = (mode, "jpg", jpeg_dir, jpeg_paths)
-                        break
-                    last_ffmpeg_detail = jpeg_detail or last_ffmpeg_detail
-
-            if selected_attempt is None:
-                detail = (last_ffmpeg_detail or "FFmpeg could not generate storyboard images.")[-1800:]
+            return_code, ffmpeg_detail, sheet_paths = run_cpu_attempt("webp")
+            if return_code != 0 and any(token in ffmpeg_detail.lower() for token in (
+                "unknown encoder 'libwebp'", "encoder 'libwebp' not found", "unknown encoder: libwebp"
+            )):
+                image_extension = "jpg"
+                return_code, ffmpeg_detail, sheet_paths = run_cpu_attempt("jpg")
+            if return_code != 0:
+                detail = (ffmpeg_detail or "FFmpeg could not generate storyboard images.")[-1800:]
                 raise RuntimeError(detail)
 
-            processing_mode, image_extension, selected_dir, selected_paths = selected_attempt
-            sheet_paths = []
-            for source_path in selected_paths:
-                destination = temp_dir / source_path.name
-                source_path.replace(destination)
-                sheet_paths.append(destination)
-            # Discard failed attempt logs and temporary folders before committing
-            # the completed storyboard directory.
-            for child_dir in list(temp_dir.iterdir()):
-                if child_dir.is_dir():
-                    shutil.rmtree(child_dir, ignore_errors=True)
-            sheet_paths.sort(key=lambda path: path.name)
+            sheet_paths = sorted(sheet_paths, key=lambda path: path.name)
             latest_stat = video_path.stat()
             if latest_stat.st_size != source_stat.st_size or latest_stat.st_mtime_ns != source_stat.st_mtime_ns:
                 raise RuntimeError("The source MP4 changed during storyboard generation; the result was discarded.")
@@ -3210,14 +3164,26 @@ class Manager:
                 frame_count = min(frame_count, len(sheet_paths) * self.STORYBOARD_FRAMES_PER_SHEET)
             sheets = []
             remaining = frame_count
-            for sheet_path in sheet_paths:
+            for source_path in sheet_paths:
+                destination = temp_dir / source_path.name
+                if source_path != destination:
+                    source_path.replace(destination)
                 count = min(self.STORYBOARD_FRAMES_PER_SHEET, remaining)
-                sheets.append({"file": sheet_path.name, "start_frame": len(sheets) * self.STORYBOARD_FRAMES_PER_SHEET,
-                               "frames": max(0, count)})
+                sheets.append({
+                    "file": destination.name,
+                    "start_frame": len(sheets) * self.STORYBOARD_FRAMES_PER_SHEET,
+                    "frames": max(0, count),
+                })
                 remaining -= count
+
+            # Remove the per-encoder temporary folders after moving the sheets.
+            for child_dir in list(temp_dir.iterdir()):
+                if child_dir.is_dir():
+                    shutil.rmtree(child_dir, ignore_errors=True)
+
             index = {
                 "format_version": 1,
-                "processing_version": 2,
+                "processing_version": 3,
                 "interval_seconds": interval,
                 "thumbnail_width": self.STORYBOARD_WIDTH,
                 "thumbnail_height": self.STORYBOARD_HEIGHT,
@@ -3227,9 +3193,13 @@ class Manager:
                 "frame_count": frame_count,
                 "duration_seconds": duration,
                 "image_format": image_extension,
-                "processing_mode": processing_mode,
-                "source": {"file": video_path.name, "size_bytes": source_stat.st_size,
-                           "mtime_ns": source_stat.st_mtime_ns},
+                "processing_mode": "cpu",
+                "generation_seconds": round(max(0.0, time.monotonic() - started_at), 3),
+                "source": {
+                    "file": video_path.name,
+                    "size_bytes": source_stat.st_size,
+                    "mtime_ns": source_stat.st_mtime_ns,
+                },
                 "sheets": sheets,
                 "created_utc": iso_utc(),
             }
@@ -3245,9 +3215,14 @@ class Manager:
                 raise
             if backup_dir.exists():
                 shutil.rmtree(backup_dir, ignore_errors=True)
-            return {"state": "ready", "frame_count": frame_count, "sheet_count": len(sheets),
-                    "duration_seconds": duration, "image_format": image_extension,
-                    "processing_mode": processing_mode}
+            return {
+                "state": "ready",
+                "frame_count": frame_count,
+                "sheet_count": len(sheets),
+                "duration_seconds": duration,
+                "image_format": image_extension,
+                "processing_mode": "cpu",
+            }
         finally:
             if temp_dir.exists():
                 shutil.rmtree(temp_dir, ignore_errors=True)
@@ -3261,23 +3236,40 @@ class Manager:
                 continue
             session_dir = Path(raw_session_dir)
             generation_started = time.monotonic()
+            generation_started_utc = iso_utc()
             with self.lock:
                 self._storyboard_status[key] = {"state": "generating", "started_at": generation_started}
             try:
-                result = self._generate_archive_storyboard(key, session_dir)
+                result = self._generate_archive_storyboard(key, session_dir, generation_started)
                 completed_at = time.monotonic()
                 generation_seconds = max(0.0, completed_at - generation_started)
+                completed_utc = iso_utc()
+                index_path = session_dir / "storyboard" / "index.json"
+                try:
+                    index = load_json(index_path, {})
+                    if isinstance(index, dict) and index.get("processing_version") == 3:
+                        index["generation_seconds"] = round(generation_seconds, 3)
+                        index["generation_started_utc"] = generation_started_utc
+                        index["generation_completed_utc"] = completed_utc
+                        atomic_json(index_path, index)
+                    else:
+                        raise RuntimeError("The completed storyboard index is missing or outdated.")
+                except Exception as metric_exc:
+                    self._add_log(
+                        "manager",
+                        f"Could not persist storyboard timing for {session_dir.name}: {metric_exc}"
+                    )
+                result = {**result, "generation_seconds": round(generation_seconds, 3)}
                 with self.lock:
                     self._storyboard_status[key] = {
                         **result,
-                        "generation_seconds": round(generation_seconds, 3),
                         "started_at": generation_started,
                         "completed_at": completed_at,
                     }
                 self._add_log(
                     "manager",
                     f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s) · "
-                    f"{result.get('processing_mode', 'software')} · {generation_seconds:.2f} s."
+                    f"CPU · {generation_seconds:.2f} s."
                 )
             except Exception as exc:
                 message = str(exc).strip() or type(exc).__name__
@@ -4238,7 +4230,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.3.8"
+    server_version = "StreamArchiveManager/2.3.9"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4677,7 +4669,7 @@ def main() -> None:
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
     mpv_mode = "--mpv" in sys.argv
     server.mpv_mode = mpv_mode
-    print("Stream Archive Manager 2.3.8")
+    print("Stream Archive Manager 2.3.9")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")

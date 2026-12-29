@@ -1,6 +1,6 @@
 # Stream Archive Manager
 
-**Version 2.3.8** restores the separate platform label on the left and keeps the channel count inside the collapse capsule at the far right of the table. Storyboard generation now logs its total processing time in seconds on success or failure, together with the selected processing mode; the GPU/NVDEC pipeline is unchanged.
+**Version 2.3.9** removes the background capsule from platform labels and removes the inner outline from disabled REC buttons. Storyboard is back on the original CPU-only FFmpeg path with one filter thread and one encoder thread; each generated storyboard index stores `processing_mode`, `generation_seconds`, and generation timestamps. The processing version is bumped so previous GPU-generated sheets are rebuilt on CPU.
 
 **Version 2.3.7** further dims offline REC controls, moves each platform's channel count into a compact collapse capsule on the right, hides the divider handle until hover when chat is collapsed, and fine-tunes the timeline timers and centered Fullscreen control. Merge now probes source parts concurrently (the video remains stream-copied, so NVDEC does not apply). Storyboard uses NVDEC with CUDA downscaling where supported, multi-threaded CPU filtering/encoding, and automatic NVDEC/software fallbacks.
 
