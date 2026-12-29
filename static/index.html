@@ -183,6 +183,8 @@
 .channel-table .row-actions .record-action::after { content:""; position:absolute; inset:1px; z-index:-1; border-radius:inherit; border:1px solid #ffffff25; }
 .channel-table .row-actions .record-action:hover:not(:disabled) { background:linear-gradient(112deg,#ff7a8d 0%,#f64262 48%,#db1c48 100%); border-color:#ffabb6; color:#fff; box-shadow:0 4px 16px #ec315355,inset 0 1px #ffffff77,inset 0 -1px #8e0c2d55; }
 .channel-table .row-actions .record-action:disabled { filter:saturate(.55); opacity:.5; box-shadow:inset 0 1px #ffffff35; }
+.channel-table .row-actions .record-action.record-action-muted { border-color:#aab3be; color:#f0f3f6; background:linear-gradient(112deg,#aeb7c1 0%,#8793a0 48%,#687584 100%); text-shadow:0 1px 1px #30394466; box-shadow:0 2px 7px #0002,inset 0 1px #ffffff77,inset 0 -1px #4c596755; }
+.channel-table .row-actions .record-action.record-action-muted:disabled { opacity:.82; filter:none; cursor:not-allowed; }
 .channel-table .row-actions .rec-mark { width:13px; height:13px; flex:0 0 13px; display:grid; place-items:center; border:1.5px solid #ffffffd9; border-radius:50%; box-shadow:0 0 0 2px #ffffff24; }
 .channel-table .row-actions .rec-mark::after { content:""; width:5px; height:5px; border-radius:50%; background:#fff; box-shadow:0 0 5px #fff9; }
 .channel-table .row-actions .stop-action { width:84px; background:linear-gradient(180deg,#482932,#332029); border-color:#70404b; color:#ffb5bd; }
@@ -204,6 +206,22 @@
 .platform-empty { padding:15px 13px !important; color:#818e9e; font-size:12px; text-align:left; }
 .platform-divider td { height:auto; padding:9px 13px; background:#171e27; color:#d5dde7; font-weight:700; font-size:11px; letter-spacing:.35px; border-top:1px solid #354151; }
 .platform-divider .platform-count { float:right; color:#8995a4; font-weight:500; }
+.platform-disclosure {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:32px; padding:6px 12px; border:0; border-radius:999px;
+  background:#202833; color:#aeb9c7; font-size:11px; font-weight:700;
+  line-height:1.35; text-align:left; box-shadow:none; cursor:pointer;
+  transition:background .15s,color .15s;
+}
+.platform-disclosure:hover,.platform-disclosure:focus-visible {
+  border:0; background:#2b3543; color:#eaf3ff; outline:none; box-shadow:none;
+}
+.platform-disclosure-arrow {
+  width:15px; height:15px; flex:0 0 15px; fill:none;
+  stroke:#9eacbd; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+  transform:rotate(-90deg); transition:transform .18s ease;
+}
+.platform-disclosure[aria-expanded="true"] .platform-disclosure-arrow { transform:rotate(0); }
 .platform-favicon{width:20px;height:20px;flex:0 0 20px;object-fit:contain;display:inline-block;border-radius:3px;background:transparent;padding:0}.favicon-fallback{display:none;width:20px;height:20px;flex:0 0 20px;place-items:center;border-radius:4px;font-size:9px;font-weight:800;letter-spacing:-.3px;background:#27313d;color:#eef2f7}.favicon-fallback.vk{background:#0077ff;color:#fff}.platform-label{display:inline-flex;align-items:center;gap:8px}
 .channel-table th.status-heading { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; column-gap:9px; text-align:center; }
 .channel-table th.quality-heading { text-align:center; }
@@ -871,8 +889,8 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
 .panel-head button.all-archives-button:hover,.panel-head button.all-archives-button:focus-visible { background:linear-gradient(180deg,#2b3542,#202a35); color:#fff; border:0 !important; outline:none; box-shadow:none !important; }
 .channel-table .channel-pill-link { background:linear-gradient(180deg,#202a35,#171e27); color:#e8edf4; box-shadow:inset 0 1px #ffffff12; }
 .channel-table .channel-pill-link:hover { background:linear-gradient(180deg,#252f3b,#202a35); color:#fff; box-shadow:inset 0 1px #ffffff18,0 2px 6px rgba(0,0,0,.20); }
-.status.preparing { background:#302817; color:#f2c774; }
-.archive-live-status.preparing { color:#f2c774; background:#302817; }
+.status.preparing { background:#123128; color:#72e0b3; }
+.archive-live-status.preparing { color:#72e0b3; background:#12362b; }
 @media(max-width:900px) {
   .form-grid { grid-template-columns:156px minmax(190px,1fr) 190px; }
 }
@@ -1072,6 +1090,7 @@ document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>gotoPage(b.dataset.goto)));
 let channelSortDirection = 1;
 const liveCardAnimationSeen = { channelTableWrap: new Set(), channelTableFull: new Set() };
+const collapsedChannelPlatforms = new Set();
 const channelStatusRank = {recording:0,stopping:0,preparing:1,live:2,checking:3,offline:3,waiting:4,error:5,idle:6};
 function channelStatusKey(row){
   if(row.stopping || row.status==='stopping') return 'stopping';
@@ -1095,7 +1114,7 @@ function renderLiveDetail(value){
   const safe=esc(value||'');
   return safe.replace(/1920\s*[x×]\s*1080/gi,fhdBadgeMarkup());
 }
-function statusBadge(row){let key=channelStatusKey(row);const labels={recording:'RECORDING',preparing:'PREPARING',stopping:'STOPPING',live:'LIVE',offline:'OFFLINE',checking:'CHECKING',error:'ERROR',idle:'NOT CHECKED',waiting:'WAITING'};return `<span class="status ${key}"><span class="dot ${key==='recording'||key==='live'?'green':key==='preparing'||key==='checking'||key==='waiting'||key==='stopping'?'yellow':key==='error'?'red':''}"></span>${labels[key]||key.toUpperCase()}</span>`;}
+function statusBadge(row){let key=channelStatusKey(row);const labels={recording:'RECORDING',preparing:'PREPARING',stopping:'STOPPING',live:'LIVE',offline:'OFFLINE',checking:'CHECKING',error:'ERROR',idle:'NOT CHECKED',waiting:'WAITING'};return `<span class="status ${key}"><span class="dot ${key==='recording'||key==='live'||key==='preparing'?'green':key==='checking'||key==='waiting'||key==='stopping'?'yellow':key==='error'?'red':''}"></span>${labels[key]||key.toUpperCase()}</span>`;}
 function canonicalQualityValue(value){
   const quality=String(value||'').trim();
   if(!quality||quality.toLowerCase()==='worst')return 'best';
@@ -1182,7 +1201,9 @@ function renderChannels(targetId,rows){
   const body=platforms.map(platform=>{
     const groupRows=sortChannelRows(rows.filter(row=>(row.platform||'kick')===platform.key));
     const count=groupRows.length;
-    const divider=`<tr class="platform-divider"><td colspan="5"><span class="platform-label">${platform.icon}<span>${platform.label}</span></span><span class="platform-count">${count} ${count===1?'channel':'channels'}</span></td></tr>`;
+    const collapsed=collapsedChannelPlatforms.has(platform.key);
+    const divider=`<tr class="platform-divider"><td colspan="5"><button type="button" class="platform-disclosure" data-platform-collapse="${platform.key}" aria-expanded="${!collapsed}" title="${collapsed?'Expand':'Collapse'} ${platform.label} channels"><svg class="platform-disclosure-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="platform-label">${platform.icon}<span>${platform.label}</span></span></button><span class="platform-count">${count} ${count===1?'channel':'channels'}</span></td></tr>`;
+    if(collapsed) return divider;
     if(!count) return `${divider}<tr><td colspan="5" class="platform-empty">No ${platform.label} channels yet.</td></tr>`;
     return divider+groupRows.map(r=>{
       const ref=r.ref||`${platform.key}:${r.name}`;
@@ -1194,11 +1215,16 @@ function renderChannels(targetId,rows){
         <td class="status-cell"><div class="status-line">${statusBadge(r)}<span class="status-detail small muted" title="${esc(checkedTitle)}" aria-label="${esc(checkedTitle)}">${checkedClock}</span></div>${r.last_error?`<span class="status-detail small" title="${esc(r.last_error)}" style="color:#ff9da5">${esc(r.last_error)}</span>`:''}</td>
         <td class="quality-cell">${(()=>{const q=qualityOptionsForChannel(r);return `<select class="quality-select" data-quality="${esc(ref)}" title="${esc(q.title)}" ${q.disabled?'disabled':''}>${q.html}</select>`;})()}</td>
         <td><div class="channel-toggles"><label class="auto-toggle auto-toggle-auto"><input type="checkbox" data-auto="${esc(ref)}" ${r.auto_record?'checked':''}><span class="toggle-track" aria-hidden="true"></span><span class="toggle-label">Auto</span></label></div></td>
-        <td><div class="row-actions"><span class="primary-action-slot">${r.recording?`<button class="action-button stop-action" data-stop="${esc(ref)}" title="Stop the current recording"><span class="stop-glyph" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="6" y="6" width="8" height="8" rx="1.4" fill="currentColor"/></svg></span><span>STOP</span></button>`:r.stopping?`<span class="status stopping">⏳ Stopping…</span>`:(r.is_live||r.status==='live')?`<button class="action-button record-action" data-start="${esc(ref)}" title="Start recording"><span class="rec-mark" aria-hidden="true"></span><span>REC</span></button>`:''}</span><span class="utility-actions"><button class="action-button remove-action" data-remove="${esc(ref)}" title="Remove channel" aria-label="Remove channel"><svg class="action-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.6 6h10.8M8 6V4.2h4V6m-5.8 0 .7 10h6.2l.7-10M8.5 8.5v5M11.5 8.5v5" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div></td>
+        <td><div class="row-actions"><span class="primary-action-slot">${r.recording?`<button class="action-button stop-action" data-stop="${esc(ref)}" title="Stop the current recording"><span class="stop-glyph" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="6" y="6" width="8" height="8" rx="1.4" fill="currentColor"/></svg></span><span>STOP</span></button>`:r.stopping?`<span class="status stopping">⏳ Stopping…</span>`:(r.is_live||r.status==='live')?`<button class="action-button record-action" data-start="${esc(ref)}" title="Start recording"><span class="rec-mark" aria-hidden="true"></span><span>REC</span></button>`:`<button class="action-button record-action record-action-muted" type="button" disabled title="Recording is available when the channel goes live"><span class="rec-mark" aria-hidden="true"></span><span>REC</span></button>`}</span><span class="utility-actions"><button class="action-button remove-action" data-remove="${esc(ref)}" title="Remove channel" aria-label="Remove channel"><svg class="action-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.6 6h10.8M8 6V4.2h4V6m-5.8 0 .7 10h6.2l.7-10M8.5 8.5v5M11.5 8.5v5" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div></td>
       </tr>`;
     }).join('');
   }).join('');
   el.innerHTML=`<div class="table-wrap"><table class="channel-table"><colgroup><col class="col-channel"><col class="col-status"><col class="col-quality"><col class="col-auto"><col class="col-actions"></colgroup><thead><tr><th class="channel-heading">Channel</th><th class="status-heading"><span class="status-heading-control"><button type="button" class="status-sort" aria-label="Sort by status"><span class="status-sort-label">Status</span><svg class="sort-arrow ${channelSortDirection===1?'':'desc'}" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4 4.5-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></th><th class="quality-heading">Quality</th><th>Auto record</th><th class="actions-heading"><span class="actions-heading-label">Actions</span></th></tr></thead><tbody>${body}</tbody></table></div>`;
+  el.querySelectorAll('[data-platform-collapse]').forEach(button=>button.addEventListener('click',()=>{
+    const key=button.dataset.platformCollapse;
+    if(collapsedChannelPlatforms.has(key)) collapsedChannelPlatforms.delete(key); else collapsedChannelPlatforms.add(key);
+    if(appState){renderChannels('channelTableWrap',appState.channels||[]);renderChannels('channelTableFull',appState.channels||[]);}
+  }));
   el.querySelector('.status-sort')?.addEventListener('click',()=>{
     channelSortDirection*=-1;
     if(appState){renderChannels('channelTableWrap',appState.channels);renderChannels('channelTableFull',appState.channels);}

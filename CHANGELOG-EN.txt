@@ -1,3 +1,8 @@
+2.3.6
+- Changed the splitter to an opaque red gradient matching the volume bubble, increased its width to 12 px and doubled its height. The vertical drag hit area now matches the visible handle.
+- Added a shrinking Collapse preview while dragging the chat divider; releasing inside the preview collapses the chat. The chat can be restored from the right-edge handle, and the collapsed state is remembered.
+- Changed PREPARING status to green, restored muted disabled REC buttons for non-live channels, and added per-platform collapsible headings in Channels.
+
 2.3.5
 - Corrected the visible splitter bar alignment: the device-pixel-snapped coordinate is now treated as its center, not its left edge. The 10 CSS px bar is centered on the grip dots again; pixel snapping and fixed thickness are preserved.
 

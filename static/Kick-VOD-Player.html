@@ -106,7 +106,7 @@
   }
   .workspace-grid {
     display:grid; flex:1 1 auto; min-height:0; min-width:0;
-    grid-template-columns:minmax(0,1fr) minmax(210px,var(--chat-width));
+    grid-template-columns:minmax(0,1fr) minmax(130px,var(--chat-width));
     gap:0; align-items:stretch; width:100%; height:auto; overflow:hidden;
   }
   .splitter {
@@ -459,6 +459,20 @@
   .sync-close { width:26px; height:26px; padding:0; border:0; background:transparent; color:#c6ced8; font-size:19px; line-height:1; }
 
   .chat-panel { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; height:100%; max-height:none; padding:0; overflow:hidden; border:0; border-left:0; border-radius:0; background:var(--chat-bg); }
+  .chat-collapse-preview {
+    position:absolute; z-index:20; top:10px; right:10px; bottom:70px; left:10px;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    min-width:96px; padding:0 6px; overflow:hidden;
+    border:1px solid rgba(255,255,255,.62); border-radius:13px;
+    color:#202630; background:rgba(222,227,234,.88);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.58),0 5px 18px rgba(0,0,0,.24);
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .08s linear,visibility .08s linear;
+  }
+  .workspace-grid.collapse-preview .chat-collapse-preview { opacity:1; visibility:visible; }
+  .chat-collapse-preview svg { display:block; width:24px; height:24px; flex:0 0 24px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+  .chat-collapse-preview span { color:inherit; font-size:12px; font-weight:750; line-height:1; white-space:nowrap; }
+
   .chat-head { display:flex; flex:0 0 48px; height:48px; justify-content:space-between; align-items:center; gap:10px; margin:0; padding:0 14px; border-bottom:1px solid #252a31; background:#12151a; }
   .chat-head h2 { font-size:15px; font-weight:650; margin:0; }
   .chat-title-wrap { display:flex; flex-direction:column; justify-content:center; min-width:0; gap:0; }
@@ -535,7 +549,7 @@
     .loader { align-items:flex-start; }
     .loader-head { align-items:flex-start; flex-wrap:wrap; }
     .file-count-pill { margin-left:80px; }
-    .workspace-grid { grid-template-columns:minmax(0,1fr) minmax(180px,var(--chat-width,32%)); }
+    .workspace-grid { grid-template-columns:minmax(0,1fr) minmax(130px,var(--chat-width,32%)); }
     .splitter { right:calc(var(--chat-width,32%) - 10px); width:20px; }
     .splitter::before { display:none !important; }
   }
@@ -580,8 +594,12 @@
   }
 
 /* 2.2.3: chat edge touches video; the splitter is only an invisible hit target. */
-.workspace-grid { position:relative; grid-template-columns:minmax(0,1fr) minmax(210px,var(--chat-width)); }
-.splitter { position:absolute; top:0; right:calc(var(--chat-width) - 12px); width:24px; background:transparent; }
+.workspace-grid { position:relative; grid-template-columns:minmax(0,1fr) minmax(130px,var(--chat-width)); }
+.splitter {
+  position:absolute; top:50%; right:calc(var(--chat-width) - 12px); width:24px;
+  height:calc(var(--volume-scale-length,128px) + var(--volume-scale-length,128px) + var(--volume-scale-length,128px) + var(--volume-scale-length,128px)); transform:translateY(-50%);
+  background:transparent;
+}
 .splitter::before,.splitter:hover::before,.splitter:focus-visible::before,.workspace-grid.resizing .splitter::before { display:none !important; }
 .chat-panel { border-left:0 !important; }
 .chat-actions { gap:8px; padding:8px 9px; }
@@ -590,7 +608,7 @@
 .chat-font-settings > strong { color:#e7edf5; font-size:12px; font-weight:650; white-space:nowrap; }
 .chat-font-settings .chat-font-control { flex:0 1 auto; background:rgba(255,255,255,.045); }
 @media (max-width:900px) {
-  .workspace-grid { grid-template-columns:minmax(0,1fr) minmax(180px,var(--chat-width,32%)); }
+  .workspace-grid { grid-template-columns:minmax(0,1fr) minmax(130px,var(--chat-width,32%)); }
   .splitter { right:calc(var(--chat-width,32%) - 10px); width:20px; }
   /* Keep the volume zone's left edge fixed and end it at the resize hit-area edge. */
   .volume-hover-zone { right:38px; width:57px; }
@@ -604,9 +622,11 @@
 .splitter::after {
   content:""; position:absolute; z-index:1; top:50%;
   left:var(--splitter-indicator-center,50%); display:block;
-  width:10px; height:calc(var(--volume-scale-length,128px) + var(--volume-scale-length,128px));
+  width:12px; height:calc(var(--volume-scale-length,128px) + var(--volume-scale-length,128px) + var(--volume-scale-length,128px) + var(--volume-scale-length,128px));
   transform:translate(-50%,-50%); border-radius:999px;
-  background:#d1d5db; opacity:0; pointer-events:none;
+  background:linear-gradient(135deg,#ff5a72 0%,#ff1744 45%,#da002b 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 3px rgba(120,0,20,.17);
+  opacity:0; pointer-events:none;
 }
 .splitter-grip {
   position:absolute; z-index:2; left:var(--splitter-indicator-center,50%); top:50%;
@@ -624,6 +644,14 @@
 .splitter:hover .splitter-grip,
 .splitter:focus-visible .splitter-grip,
 .workspace-grid.resizing .splitter .splitter-grip { opacity:1; }
+.workspace-grid.chat-collapsed {
+  grid-template-columns:minmax(0,1fr) 0px !important;
+}
+.workspace-grid.chat-collapsed .chat-panel { display:none !important; }
+.workspace-grid.chat-collapsed .splitter { right:0 !important; }
+.workspace-grid.chat-collapsed .splitter::after,
+.workspace-grid.chat-collapsed .splitter .splitter-grip { opacity:1; }
+
 </style>
 </head>
 <body>
@@ -817,6 +845,10 @@
           <div class="sync-head"><strong>Chat offset</strong><div class="sync-head-actions"><span id="offsetValue" class="sync-value">0.00 sec</span><button id="syncClose" class="sync-close" type="button" title="Close" aria-label="Close">×</button></div></div>
           <div class="sync-range-head"><strong>Manual adjustment</strong><span class="sync-note" style="margin:0">Positive values move chat forward</span></div>
           <div class="offset-slider-wrap"><button id="offsetReset" class="sync-zero" type="button" title="Reset chat offset to zero" aria-label="Reset chat offset to zero">0</button><input id="offset" type="range" min="-120" max="120" step="0.05" value="0" aria-label="Manual chat synchronization adjustment"></div>
+        </div>
+        <div class="chat-collapse-preview" id="chatCollapsePreview" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="14" y="4" width="6" height="16" rx="1.5"/><path d="M11 8 7 12l4 4M7 12h9"/></svg>
+          <span>Collapse</span>
         </div>
       </section>
     </div>
@@ -2674,10 +2706,21 @@
   }, { passive:false });
   const splitter = $('splitter');
   const workspace = $('workspace');
+  const workspaceGrid = workspace.querySelector('.workspace-grid');
   const CHAT_WIDTH_KEY = 'kickVodChatWidthPercent';
+  const CHAT_COLLAPSED_KEY = 'kickVodChatCollapsed';
+  const CHAT_MIN_WIDTH = 210;
+  const CHAT_COLLAPSE_MIN_WIDTH = 130;
+  const CHAT_COLLAPSE_PREVIEW_WIDTH = 230;
 
   let chatWidthPercent = 15;
-  // Keep the 10px handle on a stable device-pixel column while its parent follows fractional drag coordinates.
+  let chatCollapsed = false;
+  let lastExpandedChatWidthPercent = 15;
+  let splitterDragStartPercent = 15;
+  let draggingSplitter = false;
+
+  // Keep the 12px handle centered on a stable device-pixel column while its
+  // parent follows fractional drag coordinates.
   function alignSplitterIndicatorToDevicePixels() {
     const bounds = splitter.getBoundingClientRect();
     if (!bounds.width) return;
@@ -2688,19 +2731,45 @@
   }
   function applyChatWidth(persist = false) {
     const totalWidth = Math.max(1, workspace.clientWidth || window.innerWidth);
-    const minPercent = Math.min(210 / totalWidth * 100, 35);
+    const minWidth = draggingSplitter ? CHAT_COLLAPSE_MIN_WIDTH : CHAT_MIN_WIDTH;
+    const minPercent = Math.min(minWidth / totalWidth * 100, 35);
     chatWidthPercent = Math.max(minPercent, Math.min(40, chatWidthPercent));
     workspace.style.setProperty('--chat-width', `${chatWidthPercent.toFixed(2)}%`);
     alignSplitterIndicatorToDevicePixels();
     splitter.setAttribute('aria-valuenow', String(Math.round(chatWidthPercent)));
+    if (draggingSplitter && !chatCollapsed) {
+      const currentChatWidth = totalWidth * chatWidthPercent / 100;
+      workspaceGrid.classList.toggle('collapse-preview', currentChatWidth <= CHAT_COLLAPSE_PREVIEW_WIDTH);
+    }
     if (persist) {
       try { localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent)); } catch {}
     }
   }
-  function setChatWidth(px, persist = true) {
+  function setChatWidth(px, persist = false) {
     const totalWidth = Math.max(1, workspace.clientWidth || window.innerWidth);
     chatWidthPercent = px / totalWidth * 100;
     applyChatWidth(persist);
+  }
+  function expandChat() {
+    if (!chatCollapsed) return;
+    chatCollapsed = false;
+    workspaceGrid.classList.remove('chat-collapsed', 'collapse-preview');
+    chatWidthPercent = lastExpandedChatWidthPercent;
+    applyChatWidth(false);
+    splitter.title = 'Drag to resize the chat panel; release near its minimum width to collapse it.';
+    try { localStorage.setItem(CHAT_COLLAPSED_KEY, '0'); } catch {}
+  }
+  function collapseChat() {
+    chatCollapsed = true;
+    chatWidthPercent = lastExpandedChatWidthPercent;
+    workspaceGrid.classList.remove('collapse-preview');
+    workspaceGrid.classList.add('chat-collapsed');
+    applyChatWidth(false);
+    splitter.title = 'Chat is collapsed. Click or drag this edge to expand it.';
+    try {
+      localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent));
+      localStorage.setItem(CHAT_COLLAPSED_KEY, '1');
+    } catch {}
   }
   function restoreChatWidth() {
     chatWidthPercent = 15;
@@ -2708,14 +2777,22 @@
       const saved = Number(localStorage.getItem(CHAT_WIDTH_KEY));
       if (Number.isFinite(saved) && saved >= 13 && saved <= 40) chatWidthPercent = saved;
     } catch {}
+    lastExpandedChatWidthPercent = chatWidthPercent;
+    try { chatCollapsed = localStorage.getItem(CHAT_COLLAPSED_KEY) === '1'; } catch { chatCollapsed = false; }
+    workspaceGrid.classList.toggle('chat-collapsed', chatCollapsed);
+    splitter.title = chatCollapsed
+      ? 'Chat is collapsed. Click or drag this edge to expand it.'
+      : 'Drag to resize the chat panel; release near its minimum width to collapse it.';
     applyChatWidth(false);
   }
-  let draggingSplitter = false;
+
   splitter.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
+    if (chatCollapsed) expandChat();
+    splitterDragStartPercent = chatWidthPercent;
     draggingSplitter = true;
     splitter.setPointerCapture(event.pointerId);
-    workspace.querySelector('.workspace-grid').classList.add('resizing');
+    workspaceGrid.classList.add('resizing');
     document.body.classList.add('resizing');
     event.preventDefault();
   });
@@ -2724,21 +2801,48 @@
     const bounds = workspace.getBoundingClientRect();
     setChatWidth(bounds.right - event.clientX);
   });
-  function stopSplitterDrag() {
+  function stopSplitterDrag(cancelled = false) {
     if (!draggingSplitter) return;
+    const collapseRequested = !cancelled && workspaceGrid.classList.contains('collapse-preview');
     draggingSplitter = false;
-    workspace.querySelector('.workspace-grid').classList.remove('resizing');
+    workspaceGrid.classList.remove('resizing', 'collapse-preview');
     document.body.classList.remove('resizing');
+    if (collapseRequested) {
+      lastExpandedChatWidthPercent = splitterDragStartPercent;
+      chatWidthPercent = lastExpandedChatWidthPercent;
+      applyChatWidth(false);
+      collapseChat();
+      return;
+    }
+    if (cancelled) {
+      chatWidthPercent = splitterDragStartPercent;
+    } else {
+      lastExpandedChatWidthPercent = chatWidthPercent;
+    }
+    applyChatWidth(false);
+    try {
+      localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent));
+      localStorage.setItem(CHAT_COLLAPSED_KEY, '0');
+    } catch {}
   }
-  splitter.addEventListener('pointerup', stopSplitterDrag);
-  splitter.addEventListener('pointercancel', stopSplitterDrag);
-  splitter.addEventListener('lostpointercapture', stopSplitterDrag);
-  splitter.addEventListener('dblclick', () => setChatWidth(workspace.clientWidth * 0.15));
+  splitter.addEventListener('pointerup', () => stopSplitterDrag(false));
+  splitter.addEventListener('pointercancel', () => stopSplitterDrag(true));
+  splitter.addEventListener('lostpointercapture', () => stopSplitterDrag(false));
+  splitter.addEventListener('dblclick', () => {
+    if (chatCollapsed) expandChat();
+    setChatWidth(workspace.clientWidth * 0.15);
+    lastExpandedChatWidthPercent = chatWidthPercent;
+    applyChatWidth(false);
+    try { localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent)); } catch {}
+  });
   splitter.addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
+    if (chatCollapsed) expandChat();
     const current = workspace.querySelector('.chat-panel').getBoundingClientRect().width;
     setChatWidth(current + (event.key === 'ArrowLeft' ? 16 : -16));
+    lastExpandedChatWidthPercent = chatWidthPercent;
+    try { localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent)); } catch {}
   });
   window.addEventListener('resize', () => {
     if (workspace.style.display !== 'none') applyChatWidth(false);

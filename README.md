@@ -1,5 +1,7 @@
 # Stream Archive Manager
 
+**Version 2.3.6** adds an opaque red gradient splitter with a 12 px width and double the previous height. Dragging is limited vertically to the visible handle; the chat can be collapsed by releasing within the shrinking preview panel and restored from the right edge. Preparing is green, offline REC controls are muted and disabled, and each platform group in Channels can be collapsed.
+
 **Version 2.3.5** fixes the splitter indicator alignment: the pixel-snapped coordinate represents its center, so the 10 px bar is centered over the three grip dots again.
 
 **Version 2.3.4** keeps the visible splitter at a fixed 10 CSS px width while dragging by snapping its horizontal center to the device-pixel grid. The handle no longer shimmers as it moves; its drag hit area, color, and grip dots are unchanged.
