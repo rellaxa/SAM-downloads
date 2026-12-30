@@ -1392,7 +1392,7 @@
     if (storyboardPollTimer) window.clearTimeout(storyboardPollTimer);
     storyboardPollTimer = 0;
     storyboardManifest = null;
-    window.__KICK_STORYBOARD_ACTIVE = false;
+    window.__SAM_STORYBOARD_ACTIVE = false;
     storyboardStatusUrl = '';
     clearStoryboardSheetCache();
   }
@@ -1442,7 +1442,7 @@
     if (storyboardSheetInflight.has(index)) return storyboardSheetInflight.get(index);
     const sheet = storyboardManifest.sheets[index];
     const requestToken = storyboardLoadToken;
-    const params = new URLSearchParams({key: String(window.__KICK_REMOTE_STORYBOARD_KEY || ''), file: String(sheet.file || '')});
+    const params = new URLSearchParams({key: String(window.__SAM_REMOTE_STORYBOARD_KEY || ''), file: String(sheet.file || '')});
     let request;
     request = fetch('/api/archive-storyboard-file?' + params, {cache:'no-store'})
       .then(response => {
@@ -1544,7 +1544,7 @@
   function startRemoteStoryboard(statusUrl) {
     resetRemoteStoryboard();
     storyboardStatusUrl = String(statusUrl || '');
-    if (!storyboardStatusUrl || !window.__KICK_REMOTE_STORYBOARD_KEY) return;
+    if (!storyboardStatusUrl || !window.__SAM_REMOTE_STORYBOARD_KEY) return;
     const token = storyboardLoadToken;
     let idleStateLogged = false;
     const poll = async () => {
@@ -1557,7 +1557,7 @@
           const manifest = data.manifest;
           if (!Array.isArray(manifest.sheets) || !manifest.sheets.length || !Number(manifest.frame_count)) return;
           storyboardManifest = manifest;
-          window.__KICK_STORYBOARD_ACTIVE = true;
+          window.__SAM_STORYBOARD_ACTIVE = true;
           console.info(`[SAM] Storyboard preview active: ${manifest.frame_count} frames, ${manifest.sheets.length} sheet(s).`);
           pendingThumbnailRequest = null;
           thumbnailToken++;
@@ -3393,7 +3393,7 @@
         stopLivePolling();
         destroyLiveHls();
         liveMode = false;
-        const finalUrl = window.__KICK_LIVE_MP4_URL;
+        const finalUrl = window.__SAM_LIVE_MP4_URL;
         if (finalUrl) {
           video.src = finalUrl;
           video.addEventListener('loadedmetadata', () => {
@@ -3504,8 +3504,8 @@
     const videoFile = $('videoFile').files[0];
     const chatFile = $('chatFile').files[0];
     const metadataFile = $('metadataFile').files[0];
-    const requestedLiveMode = !!window.__KICK_LIVE_MODE;
-    const useRemoteArchive = !requestedLiveMode && !!window.__KICK_REMOTE_VIDEO_URL && !!videoFile && videoFile.size === 0;
+    const requestedLiveMode = !!window.__SAM_LIVE_MODE;
+    const useRemoteArchive = !requestedLiveMode && !!window.__SAM_REMOTE_VIDEO_URL && !!videoFile && videoFile.size === 0;
     if ((!videoFile && !requestedLiveMode) || !chatFile || !metadataFile) {
       setStatus('Select an MP4 video, chat.jsonl and metadata.json.', 'error'); return;
     }
@@ -3550,11 +3550,11 @@
         archiveResumeKey = null;
         archiveVolumeKey = null;
         liveMode = true;
-        liveChatOffset = Number(window.__KICK_LIVE_CHAT_OFFSET || chatFile.size || 0);
-        liveChatUrl = String(window.__KICK_LIVE_CHAT_URL || '');
-        liveStateUrl = String(window.__KICK_LIVE_STATE_URL || '');
-        liveManifestUrl = String(window.__KICK_LIVE_HLS_URL || '');
-        liveThumbnailUrl = String(window.__KICK_LIVE_THUMBNAIL_URL || '');
+        liveChatOffset = Number(window.__SAM_LIVE_CHAT_OFFSET || chatFile.size || 0);
+        liveChatUrl = String(window.__SAM_LIVE_CHAT_URL || '');
+        liveStateUrl = String(window.__SAM_LIVE_STATE_URL || '');
+        liveManifestUrl = String(window.__SAM_LIVE_HLS_URL || '');
+        liveThumbnailUrl = String(window.__SAM_LIVE_THUMBNAIL_URL || '');
         livePreviewHasFrame = false;
         if (liveThumbnailUrl) console.info('[SAM] Live DVR preview uses server-side cached HLS-segment thumbnails.');
         videoObjectUrl = null;
@@ -3570,17 +3570,17 @@
         livePreviewHasFrame = false;
         stopLivePolling();
         destroyLiveHls();
-        videoObjectUrl = useRemoteArchive ? window.__KICK_REMOTE_VIDEO_URL : URL.createObjectURL(videoFile);
+        videoObjectUrl = useRemoteArchive ? window.__SAM_REMOTE_VIDEO_URL : URL.createObjectURL(videoFile);
         video.src = videoObjectUrl;
         $('videoInfo').textContent = `${videoFile.name} · ${(videoFile.size / 1024 / 1024).toFixed(1)} MiB`;
         restoreArchiveResume(resumeKey);
         restoreArchiveVolume(resumeKey);
-        if (useRemoteArchive && window.__KICK_REMOTE_STORYBOARD_URL && window.__KICK_REMOTE_STORYBOARD_KEY) {
-          startRemoteStoryboard(window.__KICK_REMOTE_STORYBOARD_URL);
+        if (useRemoteArchive && window.__SAM_REMOTE_STORYBOARD_URL && window.__SAM_REMOTE_STORYBOARD_KEY) {
+          startRemoteStoryboard(window.__SAM_REMOTE_STORYBOARD_URL);
         } else {
-          window.__KICK_REMOTE_VIDEO_URL = '';
-          window.__KICK_REMOTE_STORYBOARD_URL = '';
-          window.__KICK_REMOTE_STORYBOARD_KEY = '';
+          window.__SAM_REMOTE_VIDEO_URL = '';
+          window.__SAM_REMOTE_STORYBOARD_URL = '';
+          window.__SAM_REMOTE_STORYBOARD_KEY = '';
         }
       }
       $('messageCount').textContent = `${entries.length.toLocaleString('en-US')} events`;
@@ -3615,7 +3615,7 @@
     stopLivePolling();
     destroyLiveHls();
     liveMode = false;
-    window.__KICK_LIVE_MODE = false;
+    window.__SAM_LIVE_MODE = false;
     for (const id of ['videoFile', 'chatFile', 'metadataFile']) $(id).value = '';
     updateFileName('videoFile', 'videoFileName');
     updateFileName('chatFile', 'chatFileName');
