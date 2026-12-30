@@ -3168,6 +3168,7 @@ class Manager:
                             line = raw_line.decode("utf-8", errors="replace")
                             lowered = line.lower()
                             if ("[bench @" in lowered or "frames in," in lowered
+                                    or lowered.lstrip().startswith("bench:")
                                     or "warning" in lowered or "error" in lowered):
                                 log_file.write(line)
                     finally:
