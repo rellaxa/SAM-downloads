@@ -3222,7 +3222,7 @@ class Manager:
                 return_code = int(process.returncode or 0)
             finally:
                 if stderr_reader is not None:
-                    stderr_reader.join(timeout=15)
+                    stderr_reader.join()
                 with self.lock:
                     if self._storyboard_processes.get(key) is process:
                         self._storyboard_processes.pop(key, None)

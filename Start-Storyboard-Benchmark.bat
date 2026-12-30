@@ -9,9 +9,9 @@ echo ============================================================
 echo Stream Archive Manager - FFmpeg storyboard benchmark
 echo ============================================================
 echo.
-echo FFmpeg per-call decoder and encoder timings are enabled.
-echo This diagnostic mode adds logging overhead and should be used
-echo only for a test generation.
+echo FFmpeg decoder, encoder, and per-filter timings are enabled.
+echo Filter timings cover fps, scale, pad and tile. This diagnostic mode
+echo adds logging overhead and should be used only for a test generation.
 echo.
 
 call "%~dp0Start-Stream-Archive-Manager.bat"
