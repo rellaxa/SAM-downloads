@@ -1,3 +1,6 @@
+2.4.4
+- Fixed playback seek-playhead stutter by sampling the media clock with requestAnimationFrame. Playback, keyboard feedback, pointer scrubbing and paused-state updates now have non-competing position ownership.
+
 2.4.3
 - Fixed seek-playhead stutter and playback desynchronization by removing the competing per-frame progress writer; restored the existing timeupdate and keyboard feedback ownership.
 - Shifted the volume hover surface inward to prevent the percentage pill from being clipped at the video edge without changing its rounded shape.

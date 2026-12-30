@@ -191,7 +191,7 @@
     position:absolute; top:0; left:0; height:100%; width:var(--seek-position,0%); z-index:2;
     border-radius:inherit; pointer-events:none;
     background:linear-gradient(to right,#ff0033 0%,#ff0033 80%,#ff2791 100%);
-    box-shadow:none; transition:width .11s linear;
+    box-shadow:none; transition:none;
   }
   .seek-row.unified-seek-active .seek-played { transition:none; }
   /* While keyboard feedback is visible, the playhead-follow loop updates its
@@ -1346,9 +1346,11 @@
       (pendingSeekTarget !== null ? pendingSeekTarget : mediaTime);
     const progress = bounds.duration > 0 ? Math.max(0, Math.min(100, (current - bounds.start) / bounds.duration * 100)) : 0;
     seekBar.value = String(Math.round(progress * 10));
-    // During keyboard seek, the RAF position controller is the sole writer for
-    // both the played rail and capsule. Decoded intermediate frames cannot pull it backwards.
-    if (!seekFeedback.classList.contains('feedback')) setSeekPosition(progress);
+    // The playback RAF owns the visible rail and capsule while playing. Keyboard
+    // feedback has its own RAF; event-driven updates write the visuals only while paused.
+    if ((video.paused || video.ended) && !seekFeedback.classList.contains('feedback')) {
+      setSeekPosition(progress);
+    }
     seekBar.disabled = bounds.duration <= 0;
     $('currentTime').textContent = formatPlayerClock(Math.max(0, current - bounds.start));
     durationTime.textContent = formatPlayerClock(bounds.duration);
@@ -3776,6 +3778,42 @@
   $('forward10').addEventListener('click', () => seekByOffset(10));
   $('back60').addEventListener('click', () => seekByOffset(-60));
   $('forward60').addEventListener('click', () => seekByOffset(60));
+  // During playback, sample the media clock once per display frame. timeupdate stays
+  // responsible for labels/chat/resume saving, not for the visible playhead position.
+  let playbackSeekPositionFrame = 0;
+  function updatePlaybackSeekPosition() {
+    playbackSeekPositionFrame = 0;
+    if (video.paused || video.ended) return;
+
+    if (!scrubActive && !seekFeedback.classList.contains('feedback')) {
+      const bounds = mediaTimelineBounds();
+      if (bounds.duration > 0) {
+        const mediaTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+        const current = keyboardSeekTarget !== null ? keyboardSeekTarget :
+          (pendingSeekTarget !== null ? pendingSeekTarget : mediaTime);
+        const progress = Math.max(0, Math.min(100, (current - bounds.start) / bounds.duration * 100));
+        setSeekPosition(progress);
+      }
+    }
+
+    playbackSeekPositionFrame = requestAnimationFrame(updatePlaybackSeekPosition);
+  }
+  function startPlaybackSeekPositionFollow() {
+    if (playbackSeekPositionFrame || video.paused || video.ended) return;
+    playbackSeekPositionFrame = requestAnimationFrame(updatePlaybackSeekPosition);
+  }
+  function stopPlaybackSeekPositionFollow() {
+    if (!playbackSeekPositionFrame) return;
+    cancelAnimationFrame(playbackSeekPositionFrame);
+    playbackSeekPositionFrame = 0;
+  }
+  video.addEventListener('play', startPlaybackSeekPositionFollow);
+  video.addEventListener('pause', stopPlaybackSeekPositionFollow);
+  video.addEventListener('ended', () => {
+    stopPlaybackSeekPositionFollow();
+    updateSeekControls();
+  });
+
   let lastPlaybackUiUpdateAt = 0;
   video.addEventListener('timeupdate', () => {
     // Scrub UI is driven directly from pointer coordinates at display refresh.
