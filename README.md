@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.4.6-238636?style=for-the-badge" alt="Version 2.4.6" />
+  <img src="https://img.shields.io/badge/version-2.4.7-238636?style=for-the-badge" alt="Version 2.4.7" />
   <img src="https://img.shields.io/badge/platform-Windows%2011-0078D4?style=for-the-badge&logo=windows" alt="Windows 11" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10 or newer" />
   <img src="https://img.shields.io/badge/player-Chrome%20%2B%20HTML5-EA4335?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Chrome and HTML5 Video" />
@@ -170,5 +170,5 @@ Please remove access tokens, private URLs, and other sensitive information befor
 ---
 
 <p align="center">
-  <sub>Stream Archive Manager · Version 2.4.6</sub>
+  <sub>Stream Archive Manager · Version 2.4.7</sub>
 </p>

@@ -1,3 +1,6 @@
+2.4.7
+- Removed both inset shadows from the inactive/disabled REC button. The muted gray gradient, size, shape and REC indicator remain unchanged.
+
 2.4.6
 - Removed native hover tooltips throughout the VOD player, including static title attributes and dynamically assigned titles on controls, chat elements, file labels, emotes and badges. Accessibility labels and visible control text remain unchanged.
 
