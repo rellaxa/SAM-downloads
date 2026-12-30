@@ -4605,7 +4605,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.4.7"
+    server_version = "StreamArchiveManager/2.4.8"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4949,7 +4949,7 @@ def main() -> None:
     url = f"http://{host}:{port}"
     print("=" * 64)
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
-    print("Stream Archive Manager 2.4.7")
+    print("Stream Archive Manager 2.4.8")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")

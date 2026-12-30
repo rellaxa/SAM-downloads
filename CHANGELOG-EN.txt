@@ -1,3 +1,6 @@
+2.4.8
+- Restored the subtle upper light inset highlight on the inactive/disabled REC button while keeping the lower dark inset shadow removed.
+
 2.4.7
 - Removed both inset shadows from the inactive/disabled REC button. The muted gray gradient, size, shape and REC indicator remain unchanged.
 
