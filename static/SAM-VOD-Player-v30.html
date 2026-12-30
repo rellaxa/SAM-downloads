@@ -119,7 +119,7 @@
   video { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-height:none; object-fit:contain; background:#000; border:0; border-radius:0; }
   .video-meta,.quick-controls,.hint { display:none !important; }
 
-  /* Custom transport controls overlay the video without changing its height. */
+  /* Custom controls styled after Kick's player. They overlay the video and do not change its height. */
   .video-controls {
     position:absolute; z-index:6; left:0; right:0; bottom:0; padding:30px 22px 54px;
     color:#f5f7fa; background:linear-gradient(180deg,transparent 0%,rgba(0,0,0,.12) 30%,rgba(0,0,0,.48) 100%);
@@ -183,13 +183,13 @@
   }
   .seek-track {
     position:absolute; z-index:1; left:0; right:0; top:50%; height:4px;
-    transform:translateY(-50%); overflow:hidden; border-radius:0;
+    transform:translateY(-50%); overflow:hidden; border-radius:999px;
     background:rgba(255,255,255,.30); pointer-events:none;
     transition:height .16s cubic-bezier(.25,.8,.25,1);
   }
   .seek-played {
     position:absolute; top:0; left:0; height:100%; width:var(--seek-position,0%); z-index:2;
-    border-radius:0; pointer-events:none;
+    border-radius:inherit; pointer-events:none;
     background:linear-gradient(to right,#ff0033 0%,#ff0033 80%,#ff2791 100%);
     box-shadow:none; transition:width .11s linear;
   }
@@ -414,10 +414,10 @@
   }
   /* Fixed timer slots keep the timeline's left and right edges stationary while seeking. */
   .current-time,.duration-time { width:64px; min-width:64px; flex:0 0 64px; }
-  .current-time { margin-right:-5px; }
-  .duration-time { margin-left:-5px; color:rgba(255,255,255,.92); }
-  /* The equal flex gaps center Fullscreen between the end timer and Mute. */
-  #fullscreenButton { width:38px; height:42px; flex:0 0 38px; margin:0; }
+  .current-time { margin-right:-3px; }
+  .duration-time { margin-left:-3px; color:rgba(255,255,255,.92); }
+  /* Equal flex gaps center Fullscreen between the right timer and Mute. */
+  #fullscreenButton { width:38px; height:42px; flex:0 0 38px; margin:0; transform:none; }
   #fullscreenButton svg { width:28px; height:28px; stroke-width:2; transform:none; }
   .go-live-button { display:inline-flex; align-items:center; gap:7px; min-height:30px; padding:5px 11px; border:1px solid rgba(255,255,255,.16); border-radius:999px; background:rgba(14,18,24,.22); color:#f3f5f7; font-size:11px; font-weight:700; letter-spacing:.02em; }
   .go-live-button:hover { background:rgba(28,36,46,.36); border-color:rgba(255,255,255,.22); }
@@ -431,6 +431,15 @@
   .go-live-button .live-label { color:#fff; }
   .video-panel:fullscreen { width:100vw; height:100vh; }
   .video-panel:fullscreen video { width:100%; height:100%; }
+  /* Native libmpv fullscreen stays inside the same Qt/WebEngine composition.
+     Avoid Chromium's separate fullscreen surface covering the sibling QOpenGLWidget. */
+  .video-panel.native-fullscreen {
+    position:fixed !important; inset:0 !important; z-index:9999 !important;
+    width:100vw !important; height:100vh !important;
+    min-width:0 !important; min-height:0 !important; max-height:none !important;
+  }
+  .video-panel.native-fullscreen video { width:100%; height:100%; max-height:none; }
+
   .sync-box {
     display:none; position:static; width:100%; max-height:none; overflow:visible;
     flex:0 0 auto; min-height:0; margin:0; padding:9px 10px 11px; border:0; border-top:1px solid #2b333e; border-radius:0;
@@ -753,7 +762,7 @@
         <div class="video-controls" id="videoControls" aria-label="Video controls">
           <div class="control-row">
             <div class="control-left">
-              <button class="player-btn" id="playButton" type="button" aria-label="Play">
+              <button class="player-btn" id="playButton" type="button" aria-label="Play" title="Play / pause">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
               </button>
               <span class="time-display current-time" id="currentTime">0:00</span>
@@ -772,15 +781,15 @@
             </div>
             <div class="control-right">
               <span class="time-display duration-time" id="durationTime">0:00</span>
-              <button class="player-btn" id="fullscreenButton" type="button" aria-label="Fullscreen">
+              <button class="player-btn" id="fullscreenButton" type="button" aria-label="Fullscreen" title="Fullscreen">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5H4.8A1.3 1.3 0 0 0 3.5 4.8V8"/><path d="M16 3.5h3.2a1.3 1.3 0 0 1 1.3 1.3V8"/><path d="M20.5 16v3.2a1.3 1.3 0 0 1-1.3 1.3H16"/><path d="M8 20.5H4.8a1.3 1.3 0 0 1-1.3-1.3V16"/></svg>
               </button>
               <div class="volume-control">
-                <button class="player-btn" id="muteButton" type="button" aria-label="Mute">
+                <button class="player-btn" id="muteButton" type="button" aria-label="Mute" title="Sound">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M18.5 6.5a9 9 0 0 1 0 11"/></svg>
                 </button>
               </div>
-              <button id="goLiveButton" class="go-live-button" type="button" hidden><span class="go-live-dot"></span>Go live</button>
+              <button id="goLiveButton" class="go-live-button" type="button" title="Jump to the latest recorded seconds" hidden><span class="go-live-dot"></span>Go live</button>
             </div>
           </div>
         </div>
@@ -798,7 +807,7 @@
 
       <div id="splitter" class="splitter" role="separator" aria-label="Resize chat panel"
            aria-orientation="vertical" aria-valuemin="13" aria-valuemax="40" aria-valuenow="15"
-           tabindex="0">
+           tabindex="0" title="Drag to resize the chat panel; double-click to reset to 15%">
         <span class="splitter-grip" aria-hidden="true">
           <span class="splitter-grip-dot"></span>
           <span class="splitter-grip-dot"></span>
@@ -808,7 +817,7 @@
 
       <section class="panel chat-panel">
         <div class="chat-internal-state" hidden aria-hidden="true">
-          <span id="sessionInfo"></span>
+          <span id="sessionInfo" title="Current archive"></span>
           <span id="messageCount">0 messages</span>
         </div>
         <div class="chat-tools" id="chatTools">
@@ -822,17 +831,17 @@
         </div>
         <div class="chat-footer"><span id="chatPosition">Waiting for video</span><span id="chatStatus">Synchronization is not configured</span></div>
         <div class="chat-actions" aria-label="Chat controls">
-          <button id="syncToggle" class="chat-action-btn" type="button" aria-expanded="false">
+          <button id="syncToggle" class="chat-action-btn" type="button" aria-expanded="false" title="Open chat settings and synchronization">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5.5 3v-3H4.5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/><path d="M7 10h10M7 14h7"/></svg><span>Chat</span>
           </button>
-          <button id="openAnotherArchive" class="chat-action-btn" type="button">
+          <button id="openAnotherArchive" class="chat-action-btn" type="button" title="Choose video, chat and metadata for another recording">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h8.2L19 10v9.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19V6a1.5 1.5 0 0 1 1-1.5Z"/><path d="M13 4.5V10h6"/><path d="m9 13 4 2.5-4 2.5z"/></svg><span>Choose stream</span>
           </button>
         </div>
         <div class="sync-box" id="syncBox" aria-label="Chat settings">
           <div class="chat-font-settings">
             <strong>Chat font size</strong>
-            <label class="chat-font-control">
+            <label class="chat-font-control" title="Chat font size">
               <span class="font-small" aria-hidden="true">A</span>
               <input id="chatFontSize" type="range" min="14" max="20" step="1" value="15" aria-label="Chat font size" aria-valuetext="15 pixels" list="chatFontTicks">
               <datalist id="chatFontTicks"><option value="14"></option><option value="15"></option><option value="16"></option><option value="17"></option><option value="18"></option><option value="19"></option><option value="20"></option></datalist>
@@ -840,9 +849,9 @@
               <output id="chatFontValue" for="chatFontSize">15</output>
             </label>
           </div>
-          <div class="sync-head"><strong>Chat offset</strong><div class="sync-head-actions"><span id="offsetValue" class="sync-value">0.00 sec</span><button id="syncClose" class="sync-close" type="button" aria-label="Close">×</button></div></div>
+          <div class="sync-head"><strong>Chat offset</strong><div class="sync-head-actions"><span id="offsetValue" class="sync-value">0.00 sec</span><button id="syncClose" class="sync-close" type="button" title="Close" aria-label="Close">×</button></div></div>
           <div class="sync-range-head"><strong>Manual adjustment</strong><span class="sync-note" style="margin:0">Positive values move chat forward</span></div>
-          <div class="offset-slider-wrap"><button id="offsetReset" class="sync-zero" type="button" aria-label="Reset chat offset to zero">0</button><input id="offset" type="range" min="-120" max="120" step="0.05" value="0" aria-label="Manual chat synchronization adjustment"></div>
+          <div class="offset-slider-wrap"><button id="offsetReset" class="sync-zero" type="button" title="Reset chat offset to zero" aria-label="Reset chat offset to zero">0</button><input id="offset" type="range" min="-120" max="120" step="0.05" value="0" aria-label="Manual chat synchronization adjustment"></div>
         </div>
         <div class="chat-collapse-preview" id="chatCollapsePreview" aria-hidden="true">
           <svg viewBox="0 0 24 24"><rect x="14" y="4" width="6" height="16" rx="1.5"/><path d="M11 8 7 12l4 4M7 12h9"/></svg>
@@ -856,7 +865,10 @@
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const video = $('video');
+  const videoElement = $('video');
+  const video = window.__SAM_NATIVE_MODE && window.SAMNativeMediaFacade
+    ? window.SAMNativeMediaFacade.create(videoElement)
+    : videoElement;
   const videoPanel = $('videoPanel');
   const playbackFeedback = $('playbackFeedback');
   const playbackFeedbackIcon = $('playbackFeedbackIcon');
@@ -1007,9 +1019,7 @@
     const zoneWidth = volumeHoverZone.getBoundingClientRect().width || 88;
     if (panelRect.width <= 0 || muteRect.width <= 0) return;
     const muteCenter = muteRect.left + muteRect.width / 2 - panelRect.left;
-    // Keep the percentage pill a few pixels inside the player edge, where the
-    // workspace grid would otherwise clip its far side.
-    const left = Math.max(0, Math.min(panelRect.width - zoneWidth, muteCenter - zoneWidth / 2 - 4));
+    const left = Math.max(0, Math.min(panelRect.width - zoneWidth, muteCenter - zoneWidth / 2));
     volumeHoverZone.style.left = `${left}px`;
     volumeHoverZone.style.right = 'auto';
   }
@@ -1111,7 +1121,7 @@
       muteButton.innerHTML = muted ? MUTED_ICON : VOLUME_ICON;
       muteButton.dataset.volumeState = iconState;
       muteButton.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
-
+      muteButton.title = muted ? 'Unmute' : 'Mute';
     }
   }
   function mediaTimelineBounds() {
@@ -1150,7 +1160,7 @@
       ? '<span class="go-live-dot"></span><span class="live-label">LIVE</span>'
       : '<span class="go-live-dot"></span> Go live';
     button.classList.toggle('is-live', behind < 7);
-
+    button.title = edge === null ? 'Recording is still preparing' : (behind < 7 ? 'You are at the live edge' : `Return to live (behind by ${formatClock(behind)})`);
   }
   function jumpToLiveEdge() {
     const edge = liveEdgeTime();
@@ -1217,7 +1227,12 @@
   }
   function waitForPreciseScrubSeek(target) {
     if (!Number.isFinite(target)) return Promise.resolve(true);
-    const alreadyAtTarget = Math.abs((Number(video.currentTime) || 0) - target) <= 0.04;
+    // Native fast seeks optimistically update the facade's currentTime while
+    // the displayed frame may still be on a keyframe. Always request one
+    // final exact seek when the pointer is released.
+    const nativeExactRequired = !!(window.__SAM_NATIVE_MODE && typeof video.fastSeek === 'function');
+    const alreadyAtTarget = !nativeExactRequired &&
+      Math.abs((Number(video.currentTime) || 0) - target) <= 0.04;
     if (alreadyAtTarget && !video.seeking) return Promise.resolve(true);
     return new Promise(resolve => {
       let settled = false;
@@ -1331,7 +1346,8 @@
       (pendingSeekTarget !== null ? pendingSeekTarget : mediaTime);
     const progress = bounds.duration > 0 ? Math.max(0, Math.min(100, (current - bounds.start) / bounds.duration * 100)) : 0;
     seekBar.value = String(Math.round(progress * 10));
-    // During keyboard seek, the seek-feedback controller owns the capsule position.
+    // During keyboard seek, the RAF position controller is the sole writer for
+    // both the played rail and capsule. Decoded intermediate frames cannot pull it backwards.
     if (!seekFeedback.classList.contains('feedback')) setSeekPosition(progress);
     seekBar.disabled = bounds.duration <= 0;
     $('currentTime').textContent = formatPlayerClock(Math.max(0, current - bounds.start));
@@ -1376,7 +1392,7 @@
     if (storyboardPollTimer) window.clearTimeout(storyboardPollTimer);
     storyboardPollTimer = 0;
     storyboardManifest = null;
-    window.__SAM_STORYBOARD_ACTIVE = false;
+    window.__KICK_STORYBOARD_ACTIVE = false;
     storyboardStatusUrl = '';
     clearStoryboardSheetCache();
   }
@@ -1426,7 +1442,7 @@
     if (storyboardSheetInflight.has(index)) return storyboardSheetInflight.get(index);
     const sheet = storyboardManifest.sheets[index];
     const requestToken = storyboardLoadToken;
-    const params = new URLSearchParams({key: String(window.__SAM_REMOTE_STORYBOARD_KEY || ''), file: String(sheet.file || '')});
+    const params = new URLSearchParams({key: String(window.__KICK_REMOTE_STORYBOARD_KEY || ''), file: String(sheet.file || '')});
     let request;
     request = fetch('/api/archive-storyboard-file?' + params, {cache:'no-store'})
       .then(response => {
@@ -1528,7 +1544,7 @@
   function startRemoteStoryboard(statusUrl) {
     resetRemoteStoryboard();
     storyboardStatusUrl = String(statusUrl || '');
-    if (!storyboardStatusUrl || !window.__SAM_REMOTE_STORYBOARD_KEY) return;
+    if (!storyboardStatusUrl || !window.__KICK_REMOTE_STORYBOARD_KEY) return;
     const token = storyboardLoadToken;
     let idleStateLogged = false;
     const poll = async () => {
@@ -1541,7 +1557,7 @@
           const manifest = data.manifest;
           if (!Array.isArray(manifest.sheets) || !manifest.sheets.length || !Number(manifest.frame_count)) return;
           storyboardManifest = manifest;
-          window.__SAM_STORYBOARD_ACTIVE = true;
+          window.__KICK_STORYBOARD_ACTIVE = true;
           console.info(`[SAM] Storyboard preview active: ${manifest.frame_count} frames, ${manifest.sheets.length} sheet(s).`);
           pendingThumbnailRequest = null;
           thumbnailToken++;
@@ -1942,7 +1958,9 @@
       ? Math.max(0, Math.min(Number(storyboardManifest.frame_count || 1) - 1,
           Math.floor(Math.max(0, targetTime) / (Number(storyboardManifest.interval_seconds) || 2) + 1e-7)))
       : null;
-    const timeBucket = Math.round(targetTime * 2) / 2;
+    const timeBucket = scrubActive && window.__SAM_NATIVE_MODE && storyboardFrame === null
+      ? Math.round(targetTime * 8) / 8
+      : Math.round(targetTime * 2) / 2;
     const key = storyboardFrame !== null
       ? `vod:storyboard:${storyboardFrame}`
       : `${liveMode ? 'live' : 'vod'}:${timeBucket}`;
@@ -1950,7 +1968,10 @@
     const token = thumbnailToken;
     let sequence = 0;
 
-    if (scrubActive) {
+    // Browser mode uses the hidden decoder for the large intermediate frame.
+    // Native mode already gets that frame from libmpv; its hidden decoder is
+    // only a lower-rate source for the small hover card.
+    if (scrubActive && !window.__SAM_NATIVE_MODE) {
       if ((liveMode && liveThumbnailUrl) || storyboardFrame !== null) {
         queueAccurateSeekPreviewFrame(targetTime, 'scrub');
       } else {
@@ -1959,8 +1980,16 @@
       }
     }
 
+    // Dedupe before queueing native thumbnail work. Otherwise every pointer
+    // frame retargets the hidden decoder even though the displayed bucket did
+    // not change, which makes the preview perpetually chase the cursor.
     if (key === lastTimelinePreviewKey) return;
     lastTimelinePreviewKey = key;
+
+    if (scrubActive && window.__SAM_NATIVE_MODE && !liveMode && storyboardFrame === null) {
+      sequence = ++thumbnailRequestSequence;
+      queueThumbnailFrame(targetTime, key, token, sequence);
+    }
     if (!sequence) sequence = ++thumbnailRequestSequence;
     // Keep the last valid storyboard image visible while another sheet is loading.
     // The full sheet set is preloaded in the background, so a sheet miss should be rare.
@@ -2068,10 +2097,23 @@
     timelineGeometryObserver.observe(videoPanel);
   }
   function updateFullscreenButton(active) {
-
+    $('fullscreenButton').title = active ? 'Exit fullscreen' : 'Fullscreen';
     $('fullscreenButton').setAttribute('aria-label', active ? 'Exit fullscreen' : 'Fullscreen');
   }
   async function toggleFullscreen() {
+    if (window.__SAM_NATIVE_MODE && window.samNative &&
+        typeof window.samNative.setFullscreen === 'function') {
+      const active = !videoPanel.classList.contains('native-fullscreen');
+      videoPanel.classList.toggle('native-fullscreen', active);
+      window.samNative.setFullscreen(active);
+      updateFullscreenButton(active);
+      revealVideoControls();
+      requestAnimationFrame(() => {
+        refreshAndRescheduleTimelinePreview();
+        scheduleVolumePopupAlignment();
+      });
+      return;
+    }
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await videoPanel.requestFullscreen();
@@ -2255,6 +2297,8 @@
     scrubBounds = bounds;
     scrubTarget = null;
     cancelScheduledChatRender();
+    // The primary libmpv decoder follows the pointer during scrubbing. The
+    // timeline hover card remains an independent, low-resolution preview.
     thumbnailToken++;
     thumbnailRequestSequence++;
     pendingThumbnailRequest = null;
@@ -2262,7 +2306,11 @@
     seekRow.classList.add('scrubbing');
     seekRow.classList.remove('keyboard-seeking');
     clearSeekFeedback(true);
-    if (scrubWasPlaying) video.pause();
+    if (window.__SAM_NATIVE_MODE && typeof video.beginScrub === 'function') {
+      video.beginScrub();
+    } else if (scrubWasPlaying) {
+      video.pause();
+    }
     updateScrubFromPointer(event.clientX);
   }
   function updateScrubFromPointer(clientX, requestMediaSeek = true) {
@@ -2271,7 +2319,12 @@
     const target = scrubBounds.start + scrubBounds.duration * ratio;
     scrubTarget = target;
     pendingSeekTarget = target;
-    // Keep the visual slider locked to the pointer; commit the media seek on release.
+    // Ask the primary decoder for an approximate frame immediately. Requests
+    // are coalesced by the native bridge, so obsolete pointer positions do not
+    // build a queue behind the latest one.
+    if (requestMediaSeek && window.__SAM_NATIVE_MODE && typeof video.fastSeek === 'function') {
+      video.fastSeek(target);
+    }
     updateScrubSeekControls(target, scrubBounds);
   }
   function queueScrubPointerUpdate(clientX) {
@@ -2302,10 +2355,19 @@
     scrubPointerId = null;
     if (Number.isFinite(target)) {
       pendingSeekTarget = target;
+      // Let the last coalesced libmpv keyframe seek paint its first frame before the
+      // precise release seek refines the landing position.
+      if (window.__SAM_NATIVE_MODE) await new Promise(resolve => window.setTimeout(resolve, 55));
       await waitForPreciseScrubSeek(target);
     }
+    // Restore the user's original play/pause state after the final frame lands.
+    // libmpv pauses A/V together while scrubbing, so the audio clock stays aligned.
     hideSeekFrameOverlay();
-    if (shouldResume) video.play().catch(() => {});
+    if (window.__SAM_NATIVE_MODE && typeof video.finishScrub === 'function') {
+      video.finishScrub(shouldResume);
+    } else if (shouldResume) {
+      video.play().catch(() => {});
+    }
     scrubWasPlaying = false;
     updateSeekControls();
     if (Number.isFinite(target)) scheduleChatRender(true, target, 0);
@@ -2342,7 +2404,7 @@
   $('goLiveButton').addEventListener('click', jumpToLiveEdge);
   $('fullscreenButton').addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
-    const active = document.fullscreenElement === videoPanel;
+    const active = document.fullscreenElement === videoPanel || videoPanel.classList.contains('native-fullscreen');
     updateFullscreenButton(active);
     // Fullscreen temporarily removes the video panel from the grid's normal flow.
     // Re-apply the remembered chat percentage after the browser restores the grid.
@@ -2352,6 +2414,13 @@
     });
     revealVideoControls();
   });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && window.__SAM_NATIVE_MODE && videoPanel.classList.contains('native-fullscreen')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void toggleFullscreen();
+    }
+  }, true);
   video.addEventListener('volumechange', updateVolumeControls);
   video.addEventListener('loadedmetadata', () => { resizeSeekFrameOverlay(); updateSeekControls(); });
   video.addEventListener('durationchange', () => { resizeSeekFrameOverlay(); updateSeekControls(); });
@@ -2615,7 +2684,7 @@
     chatActivityContext.stroke();
 
     setChatActivityMapHidden(false);
-
+    chatActivityCanvas.title = `Chat activity: ${visibleEvents.toLocaleString('en-US')} events in the visible timeline. Higher peaks indicate busier moments.`;
   }
   if (typeof ResizeObserver === 'function') {
     const chatActivityResizeObserver = new ResizeObserver(() => drawChatActivityMap(true));
@@ -2694,7 +2763,7 @@
     workspaceGrid.classList.remove('chat-collapsed', 'collapse-preview');
     chatWidthPercent = lastExpandedChatWidthPercent;
     applyChatWidth(false);
-
+    splitter.title = 'Drag to resize the chat panel; release near its minimum width to collapse it.';
     try { localStorage.setItem(CHAT_COLLAPSED_KEY, '0'); } catch {}
   }
   function collapseChat() {
@@ -2703,7 +2772,7 @@
     workspaceGrid.classList.remove('collapse-preview');
     workspaceGrid.classList.add('chat-collapsed');
     applyChatWidth(false);
-
+    splitter.title = 'Chat is collapsed. Click or drag this edge to expand it.';
     try {
       localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent));
       localStorage.setItem(CHAT_COLLAPSED_KEY, '1');
@@ -2718,7 +2787,9 @@
     lastExpandedChatWidthPercent = chatWidthPercent;
     try { chatCollapsed = localStorage.getItem(CHAT_COLLAPSED_KEY) === '1'; } catch { chatCollapsed = false; }
     workspaceGrid.classList.toggle('chat-collapsed', chatCollapsed);
-
+    splitter.title = chatCollapsed
+      ? 'Chat is collapsed. Click or drag this edge to expand it.'
+      : 'Drag to resize the chat panel; release near its minimum width to collapse it.';
     applyChatWidth(false);
   }
 
@@ -2802,7 +2873,7 @@
       ? `${(file.size / 1024 / 1024).toFixed(1)} MiB`
       : `${(file.size / 1024).toFixed(0)} KiB`;
     label.textContent = `${file.name} · ${size}`;
-
+    label.title = file.name;
     label.classList.add('selected');
   }
   for (const [inputId, labelId] of [
@@ -2973,7 +3044,7 @@
       const endExclusive = Math.min(message.length, r.end + 1);
       container.appendChild(document.createTextNode(message.slice(cursor, r.start)));
       const img = document.createElement('img');
-      img.className = 'emote'; img.src = r.url; img.alt = ':' + r.name + ':'; img.loading = 'lazy';
+      img.className = 'emote'; img.src = r.url; img.alt = ':' + r.name + ':'; img.title = r.name; img.loading = 'lazy';
       img.referrerPolicy = 'no-referrer';
       container.appendChild(img);
       cursor = endExclusive;
@@ -3006,7 +3077,7 @@
       for (const badge of badges.slice(0, 5)) {
         const url = badge?.icons?.[0]?.url;
         if (!url) continue;
-        const img = document.createElement('img'); img.src = url; img.alt = badge.name || 'badge'; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+        const img = document.createElement('img'); img.src = url; img.alt = badge.name || 'badge'; img.title = badge.name || ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
         badgeWrap.appendChild(img);
       }
       body.appendChild(badgeWrap);
@@ -3170,6 +3241,16 @@
     }
   }
   async function attachLiveHls(sourceUrl) {
+    if (window.__SAM_NATIVE_MODE) {
+      // libmpv owns the primary live playback. HLS.js remains available only
+      // for the independent YouTube-style thumbnail preview decoder.
+      video.src = sourceUrl;
+      video.load();
+      video.play().catch(() => {
+        $('videoInfo').textContent = 'Live DVR is ready. Press Play to start watching.';
+      });
+      return;
+    }
     if (!window.Hls || !window.Hls.isSupported()) {
       throw new Error('This browser does not support HLS.js/MSE. Open the manager in a current version of Chrome.');
     }
@@ -3297,6 +3378,9 @@
       const response = await fetch(liveStateUrl, {cache:'no-store'});
       if (!response.ok) return;
       const state = await response.json();
+      if (window.__SAM_NATIVE_MODE && window.samNative && Number.isFinite(Number(state.elapsed_seconds))) {
+        window.samNative.setLiveDuration(Number(state.elapsed_seconds));
+      }
       if (state.completed && state.mp4_available) {
         liveTransitioning = true;
         // Drain all remaining complete JSONL lines after the chat collector has closed.
@@ -3309,7 +3393,7 @@
         stopLivePolling();
         destroyLiveHls();
         liveMode = false;
-        const finalUrl = window.__SAM_LIVE_MP4_URL;
+        const finalUrl = window.__KICK_LIVE_MP4_URL;
         if (finalUrl) {
           video.src = finalUrl;
           video.addEventListener('loadedmetadata', () => {
@@ -3420,8 +3504,8 @@
     const videoFile = $('videoFile').files[0];
     const chatFile = $('chatFile').files[0];
     const metadataFile = $('metadataFile').files[0];
-    const requestedLiveMode = !!window.__SAM_LIVE_MODE;
-    const useRemoteArchive = !requestedLiveMode && !!window.__SAM_REMOTE_VIDEO_URL && !!videoFile && videoFile.size === 0;
+    const requestedLiveMode = !!window.__KICK_LIVE_MODE;
+    const useRemoteArchive = !requestedLiveMode && !!window.__KICK_REMOTE_VIDEO_URL && !!videoFile && videoFile.size === 0;
     if ((!videoFile && !requestedLiveMode) || !chatFile || !metadataFile) {
       setStatus('Select an MP4 video, chat.jsonl and metadata.json.', 'error'); return;
     }
@@ -3466,11 +3550,11 @@
         archiveResumeKey = null;
         archiveVolumeKey = null;
         liveMode = true;
-        liveChatOffset = Number(window.__SAM_LIVE_CHAT_OFFSET || chatFile.size || 0);
-        liveChatUrl = String(window.__SAM_LIVE_CHAT_URL || '');
-        liveStateUrl = String(window.__SAM_LIVE_STATE_URL || '');
-        liveManifestUrl = String(window.__SAM_LIVE_HLS_URL || '');
-        liveThumbnailUrl = String(window.__SAM_LIVE_THUMBNAIL_URL || '');
+        liveChatOffset = Number(window.__KICK_LIVE_CHAT_OFFSET || chatFile.size || 0);
+        liveChatUrl = String(window.__KICK_LIVE_CHAT_URL || '');
+        liveStateUrl = String(window.__KICK_LIVE_STATE_URL || '');
+        liveManifestUrl = String(window.__KICK_LIVE_HLS_URL || '');
+        liveThumbnailUrl = String(window.__KICK_LIVE_THUMBNAIL_URL || '');
         livePreviewHasFrame = false;
         if (liveThumbnailUrl) console.info('[SAM] Live DVR preview uses server-side cached HLS-segment thumbnails.');
         videoObjectUrl = null;
@@ -3486,23 +3570,23 @@
         livePreviewHasFrame = false;
         stopLivePolling();
         destroyLiveHls();
-        videoObjectUrl = useRemoteArchive ? window.__SAM_REMOTE_VIDEO_URL : URL.createObjectURL(videoFile);
+        videoObjectUrl = useRemoteArchive ? window.__KICK_REMOTE_VIDEO_URL : URL.createObjectURL(videoFile);
         video.src = videoObjectUrl;
         $('videoInfo').textContent = `${videoFile.name} · ${(videoFile.size / 1024 / 1024).toFixed(1)} MiB`;
         restoreArchiveResume(resumeKey);
         restoreArchiveVolume(resumeKey);
-        if (useRemoteArchive && window.__SAM_REMOTE_STORYBOARD_URL && window.__SAM_REMOTE_STORYBOARD_KEY) {
-          startRemoteStoryboard(window.__SAM_REMOTE_STORYBOARD_URL);
+        if (useRemoteArchive && window.__KICK_REMOTE_STORYBOARD_URL && window.__KICK_REMOTE_STORYBOARD_KEY) {
+          startRemoteStoryboard(window.__KICK_REMOTE_STORYBOARD_URL);
         } else {
-          window.__SAM_REMOTE_VIDEO_URL = '';
-          window.__SAM_REMOTE_STORYBOARD_URL = '';
-          window.__SAM_REMOTE_STORYBOARD_KEY = '';
+          window.__KICK_REMOTE_VIDEO_URL = '';
+          window.__KICK_REMOTE_STORYBOARD_URL = '';
+          window.__KICK_REMOTE_STORYBOARD_KEY = '';
         }
       }
       $('messageCount').textContent = `${entries.length.toLocaleString('en-US')} events`;
       const anchorDate = new Date(videoStartMs).toLocaleString('en-US');
       $('syncInfo').textContent = `Initial timeline anchor: ${anchorDate}. Source: ${metadata?.video?.first_bytes_observed_utc ? 'first_bytes_observed_utc (time when the first bytes were detected, not the exact first-frame timestamp)' : 'capture_started_utc'}. Messages before the video start are hidden automatically.`;
-      const channelName = safeText(metadata?.channel || metadata?.streamer || 'Stream');
+      const channelName = safeText(metadata?.channel || metadata?.streamer || 'Kick');
       const folderName = safeText(metadata?.folder_name || videoFile.name);
       $('sessionInfo').textContent = `${channelName} · ${folderName}`;
       $('workspace').style.display = 'flex';
@@ -3531,7 +3615,7 @@
     stopLivePolling();
     destroyLiveHls();
     liveMode = false;
-    window.__SAM_LIVE_MODE = false;
+    window.__KICK_LIVE_MODE = false;
     for (const id of ['videoFile', 'chatFile', 'metadataFile']) $(id).value = '';
     updateFileName('videoFile', 'videoFileName');
     updateFileName('chatFile', 'chatFileName');
@@ -3568,7 +3652,7 @@
     $('chatList').style.setProperty('--chat-font-size', `${chatFontSize}px`);
     $('chatFontValue').value = String(chatFontSize);
     $('chatFontValue').textContent = String(chatFontSize);
-
+    $('chatFontSize').title = `Chat font size: ${chatFontSize} px`;
     $('chatFontSize').setAttribute('aria-valuetext', `${chatFontSize} pixels`);
   });
   document.addEventListener('keydown', (event) => {
@@ -3605,7 +3689,9 @@
   let keyboardSeekCommitTimer = null;
   let keyboardSeekTarget = null;
   let lastKeyboardSeekCommitAt = -Infinity;
+  let lastKeyboardFastSeekAt = -Infinity;
   const KEYBOARD_SEEK_FRAME_INTERVAL_MS = 280;
+  const KEYBOARD_FAST_FRAME_HOLD_MS = 55;
   function commitKeyboardSeek() {
     window.clearTimeout(keyboardSeekCommitTimer);
     keyboardSeekCommitTimer = null;
@@ -3613,6 +3699,16 @@
     // Do not cancel/restart an active decoder seek on every repeated key event.
     // Keep only the newest target and commit it as soon as the current seek ends.
     if (video.seeking) return;
+    if (window.__SAM_NATIVE_MODE && Number.isFinite(lastKeyboardFastSeekAt)) {
+      const remaining = KEYBOARD_FAST_FRAME_HOLD_MS - (performance.now() - lastKeyboardFastSeekAt);
+      if (remaining > 0) {
+        keyboardSeekCommitTimer = window.setTimeout(() => {
+          keyboardSeekCommitTimer = null;
+          commitKeyboardSeek();
+        }, remaining);
+        return;
+      }
+    }
     const target = keyboardSeekTarget;
     keyboardSeekTarget = null;
     pendingSeekTarget = target;
@@ -3644,6 +3740,12 @@
     pendingSeekTarget = target;
     if (coalesceKeyboard) {
       keyboardSeekTarget = target;
+      if (window.__SAM_NATIVE_MODE && typeof video.fastSeek === 'function') {
+        // Show an approximate native frame immediately; the final precise seek
+        // is committed after the short keyframe frame has had time to render.
+        video.fastSeek(target);
+        lastKeyboardFastSeekAt = performance.now();
+      }
       scheduleKeyboardSeekCommit();
     } else {
       try { video.currentTime = target; } catch { pendingSeekTarget = null; return; }
@@ -3677,6 +3779,7 @@
   let lastPlaybackUiUpdateAt = 0;
   video.addEventListener('timeupdate', () => {
     // Scrub UI is driven directly from pointer coordinates at display refresh.
+    // Native state/timeupdate callbacks must not overwrite that local position.
     if (scrubActive) return;
     const now = performance.now();
     if (now - lastPlaybackUiUpdateAt < 100) return;
