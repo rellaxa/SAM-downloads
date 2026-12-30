@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.4.1-238636?style=for-the-badge" alt="Version 2.4.1" />
+  <img src="https://img.shields.io/badge/version-2.4.2-238636?style=for-the-badge" alt="Version 2.4.2" />
   <img src="https://img.shields.io/badge/platform-Windows%2011-0078D4?style=for-the-badge&logo=windows" alt="Windows 11" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10 or newer" />
   <img src="https://img.shields.io/badge/player-Chrome%20%2B%20HTML5-EA4335?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Chrome and HTML5 Video" />
@@ -17,8 +17,6 @@
 
 <p align="center">
   <a href="https://github.com/rellaxa/SAM-downloads/archive/refs/heads/main.zip"><strong>Download source ZIP</strong></a>
-  ·
-  <a href="README-RU.txt">Русская документация</a>
   ·
   <a href="CHANGELOG-EN.txt">Changelog</a>
 </p>
@@ -76,7 +74,7 @@ The current release uses the **CPU-only FFmpeg pipeline**. CUDA and NVDEC are no
 - A running generation can be cancelled from the archive card. Queued work can also be removed before it starts.
 - The manager log reports the selected CPU thread count and elapsed generation time.
 - The storyboard `index.json` stores processing details, source-file information, generation duration, and start/completion timestamps.
-- For a diagnostic run, launch `Start-Storyboard-Benchmark.bat`. It enables FFmpeg per-call decoder/encoder timing and stores aggregated results in `index.json`; the normal launcher does not enable extra logging.
+- For a diagnostic run, launch `Start-Storyboard-Benchmark.bat`. It measures decoder/encoder calls and adds per-filter timing for `fps`, `scale`, `pad`, and `tile`. The filter metrics and input/output frame counts are stored in `index.json`; the normal launcher does not enable debug logging.
 
 Storyboard files are stored inside the corresponding archive folder:
 
@@ -144,13 +142,11 @@ The dashboard opens in a regular Chrome tab. Selecting Play opens the video play
 | --- | --- |
 | `app.py` | Python backend, local HTTP API, monitoring, recording and archive workers |
 | `static/index.html` | Web dashboard |
-| `Kick-VOD-Player-v30.html` | Main player source |
-| `static/Kick-VOD-Player.html` | Player file served by the local application |
+| `static/SAM-VOD-Player-v30.html` | The single player file served by the local application |
 | `Start-Stream-Archive-Manager.bat` | Windows launcher |
 | `Start-Storyboard-Benchmark.bat` | Optional FFmpeg storyboard benchmark launcher |
 | `VERSION.txt` | Application version |
 | `CHANGELOG-EN.txt` | English version history |
-| `CHANGELOG-RU.txt` | Russian version history |
 
 The application version and the player filename/version are maintained independently.
 
@@ -158,7 +154,7 @@ The application version and the player filename/version are maintained independe
 
 HTML5 Video relies on codecs supported by the installed version of Google Chrome and the Windows media components. H.264/MP4 is the primary playback path. HEVC and other formats may require additional Windows media extensions or browser support.
 
-The normal Chrome/HTML5 mode does **not** require PySide6 WebEngine, VLC, libmpv, `mpv-2.dll`, or a separate OpenGL video surface. A legacy MPV diagnostic mode remains available for users who have installed its optional dependencies.
+The Chrome/HTML5 player uses the standard browser media pipeline. There is no separate native video host or OpenGL surface to install and maintain.
 
 ## Contributing and issue reports
 
@@ -174,5 +170,5 @@ Please remove access tokens, private URLs, and other sensitive information befor
 ---
 
 <p align="center">
-  <sub>Stream Archive Manager · Version 2.4.1</sub>
+  <sub>Stream Archive Manager · Version 2.4.2</sub>
 </p>

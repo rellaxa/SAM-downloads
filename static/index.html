@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stream Archive Manager 2.4.1</title>
+<title>Stream Archive Manager 2.4.2</title>
 <link rel="icon" type="image/svg+xml" href="/static/stream-archive-icon.svg">
 <style>
 :root{color-scheme:dark;--bg:#0b0d11;--panel:#141820;--panel2:#1a202a;--line:#29313d;--text:#eef2f7;--muted:#929daa;--green:#32c48d;--red:#f16e79;--yellow:#e4b45c;--blue:#48a0f4;--shadow:0 12px 35px #0005}
@@ -80,8 +80,6 @@
   transition:background .15s,border-color .15s,color .15s,box-shadow .15s;
 }
 .archive-actions .archive-storyboard-action svg { width:19px; height:19px; display:block; }
-.archive-actions .archive-storyboard-action.loading svg { animation:storyboardButtonSpin .9s linear infinite; }
-@keyframes storyboardButtonSpin { to { transform:rotate(360deg); } }
 .archive-actions .archive-storyboard-action:hover:not(:disabled) {
   color:#eff9ff; border-color:#6497b8;
   background:linear-gradient(180deg,#35617d,#23465d);
@@ -197,9 +195,8 @@
 .channel-table .row-actions .record-action::after { content:""; position:absolute; inset:1px; z-index:-1; border-radius:inherit; border:1px solid #ffffff25; }
 .channel-table .row-actions .record-action:hover:not(:disabled) { background:linear-gradient(112deg,#ff7a8d 0%,#f64262 48%,#db1c48 100%); border-color:#ffabb6; color:#fff; box-shadow:0 4px 16px #ec315355,inset 0 1px #ffffff77,inset 0 -1px #8e0c2d55; }
 .channel-table .row-actions .record-action:disabled { filter:saturate(.55); opacity:.5; box-shadow:inset 0 1px #ffffff35; }
-.channel-table .row-actions .record-action.record-action-muted { border-color:transparent; color:#d8dde3; background:linear-gradient(112deg,#8b96a2 0%,#747f8c 48%,#5f6b78 100%); text-shadow:0 1px 1px #30394466; box-shadow:none; }
-.channel-table .row-actions .record-action.record-action-muted::after { display:none; }
-.channel-table .row-actions .record-action.record-action-muted:disabled { border-color:transparent; opacity:.62; filter:saturate(.42); cursor:not-allowed; box-shadow:none; }
+.channel-table .row-actions .record-action.record-action-muted { border-color:transparent; color:#d8dde3; background:linear-gradient(112deg,#8b96a2 0%,#747f8c 48%,#5f6b78 100%); text-shadow:0 1px 1px #30394466; box-shadow:inset 0 1px #ffffff66,inset 0 -1px #424b55; }
+.channel-table .row-actions .record-action.record-action-muted:disabled { border-color:transparent; opacity:.62; filter:saturate(.42); cursor:not-allowed; box-shadow:inset 0 1px #ffffff66,inset 0 -1px #424b55; }
 .channel-table .row-actions .rec-mark { width:13px; height:13px; flex:0 0 13px; display:grid; place-items:center; border:1.5px solid #ffffffd9; border-radius:50%; box-shadow:0 0 0 2px #ffffff24; }
 .channel-table .row-actions .rec-mark::after { content:""; width:5px; height:5px; border-radius:50%; background:#fff; box-shadow:0 0 5px #fff9; }
 .channel-table .row-actions .stop-action { width:84px; background:linear-gradient(180deg,#482932,#332029); border-color:#70404b; color:#ffb5bd; }
@@ -1057,7 +1054,7 @@ button:active:not(:disabled), .action-button:active, .archive-action:active {
       </div></section>
       <section class="panel"><div class="panel-head"><h2>Detected components</h2></div><div class="panel-body"><div class="tool-list" id="settingsTools"></div></div></section>
     </section>
-    <div class="footnote">Stream Archive Manager 2.4.1 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
+    <div class="footnote">Stream Archive Manager 2.4.2 · local application. All configured channels are monitored; confirmed live channels are checked less frequently. Auto controls automatic recording only.</div>
   </main>
 </div>
 <div class="toast" id="toast"></div>
@@ -1075,16 +1072,19 @@ let appState = null;
 let busy = false;
 
 const storyboardButtonStates = new Map();
+const storyboardButtonReadyTimers = new Map();
 const storyboardButtonIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="13" height="15" rx="2.5" stroke="currentColor" stroke-width="1.7"/><rect x="8" y="6" width="13" height="15" rx="2.5" fill="#1b2531" stroke="currentColor" stroke-width="1.7"/><path d="M10.5 10h2.5m-2.5 3.5h2.5m3-3.5h2.5m-2.5 3.5h2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const storyboardReadyIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5.5 12.5 4.1 4.1L19 7.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function setStoryboardButtonState(key,state){
+  const existingTimer=storyboardButtonReadyTimers.get(key);
+  if(existingTimer){clearTimeout(existingTimer);storyboardButtonReadyTimers.delete(key);}
   if(state)storyboardButtonStates.set(key,state);else storyboardButtonStates.delete(key);
   const active=['loading','cancelling','finalizing'].includes(state);
   const cancellable=state==='loading';
   document.querySelectorAll('[data-storyboard]').forEach(button=>{
     if(button.dataset.storyboard!==key)return;
     const ready=state==='ready';
-    button.classList.toggle('loading',active);
+    button.classList.remove('loading');
     button.classList.toggle('ready',ready);
     button.disabled=active;
     button.innerHTML=ready?storyboardReadyIcon:storyboardButtonIcon;
@@ -1097,12 +1097,19 @@ function setStoryboardButtonState(key,state){
     button.hidden=!cancellable;
     button.disabled=!cancellable;
   });
+  if(state==='ready'){
+    const timer=window.setTimeout(()=>{
+      storyboardButtonReadyTimers.delete(key);
+      if(storyboardButtonStates.get(key)==='ready')setStoryboardButtonState(key,'');
+    },2400);
+    storyboardButtonReadyTimers.set(key,timer);
+  }
 }
 function storyboardButtonMarkup(key){
   const state=storyboardButtonStates.get(key)||'';
   const active=['loading','cancelling','finalizing'].includes(state),ready=state==='ready';
   const cancellable=state==='loading';
-  const mainClass='archive-storyboard-action'+(active?' loading':'')+(ready?' ready':'');
+  const mainClass='archive-storyboard-action'+(ready?' ready':'');
   const mainTitle=active?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording';
   const mainLabel=active?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard';
   const mainButton='<button class="'+mainClass+'" data-storyboard="'+esc(key)+'" title="'+mainTitle+'" aria-label="'+mainLabel+'"'+(active?' disabled aria-busy="true"':'')+'>'+(ready?storyboardReadyIcon:storyboardButtonIcon)+'</button>';
@@ -1251,7 +1258,7 @@ function renderChannels(targetId,rows){
       const checkedTitle=checkedAt?`Checked: ${checkedAt.toLocaleString('en-GB')}`:'Waiting for check';
       return `<tr>
         <td class="channel-cell"><div class="channel-identity"><a class="channel-pill-link" title="Open ${esc(r.name)} on ${platform.label}" href="https://${platform.host}/${encodeURIComponent(r.name)}" target="_blank" rel="noreferrer">${r.avatar_url?`<img class="streamer-avatar" src="${esc(r.avatar_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">`:''}<span class="streamer-avatar-fallback" style="${r.avatar_url?'':'display:grid'}">${esc(String(r.name||'?').slice(0,1).toUpperCase())}</span><span class="channel-pill-name">${esc(r.name)}</span></a></div></td>
-        <td class="status-cell"><div class="status-line">${statusBadge(r)}<span class="status-detail small muted" title="${esc(checkedTitle)}" aria-label="${esc(checkedTitle)}">${checkedClock}</span></div>${r.last_error?`<span class="status-detail small" title="${esc(r.last_error)}" style="color:#ff9da5">${esc(r.last_error)}</span>`:''}</td>
+        <td class="status-cell"><div class="status-line">${statusBadge(r)}<span class="status-detail small muted" title="${esc(checkedTitle)}" aria-label="${esc(checkedTitle)}">${checkedClock}</span></div></td>
         <td class="quality-cell">${(()=>{const q=qualityOptionsForChannel(r);return `<select class="quality-select" data-quality="${esc(ref)}" title="${esc(q.title)}" ${q.disabled?'disabled':''}>${q.html}</select>`;})()}</td>
         <td><div class="channel-toggles"><label class="auto-toggle auto-toggle-auto"><input type="checkbox" data-auto="${esc(ref)}" ${r.auto_record?'checked':''}><span class="toggle-track" aria-hidden="true"></span><span class="toggle-label">Auto</span></label></div></td>
         <td><div class="row-actions"><span class="primary-action-slot">${r.recording?`<button class="action-button stop-action" data-stop="${esc(ref)}" title="Stop the current recording"><span class="stop-glyph" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="6" y="6" width="8" height="8" rx="1.4" fill="currentColor"/></svg></span><span>STOP</span></button>`:r.stopping?`<span class="status stopping">⏳ Stopping…</span>`:(r.is_live||r.status==='live')?`<button class="action-button record-action" data-start="${esc(ref)}" title="Start recording"><span class="rec-mark" aria-hidden="true"></span><span>REC</span></button>`:`<button class="action-button record-action record-action-muted" type="button" disabled title="Recording is available when the channel goes live"><span class="rec-mark" aria-hidden="true"></span><span>REC</span></button>`}</span><span class="utility-actions"><button class="action-button remove-action" data-remove="${esc(ref)}" title="Remove channel" aria-label="Remove channel"><svg class="action-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.6 6h10.8M8 6V4.2h4V6m-5.8 0 .7 10h6.2l.7-10M8.5 8.5v5M11.5 8.5v5" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div></td>

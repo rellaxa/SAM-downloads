@@ -1,5 +1,8 @@
-2.4.1
-- Added an optional diagnostic launcher, Start-Storyboard-Benchmark.bat. FFmpeg -benchmark_all records decoder and encoder call timings, while -benchmark reports total process time; aggregated results are stored in storyboard/index.json and the manager log. Normal launches keep the extra logging disabled.
+2.4.2
+- Added per-filter FFmpeg storyboard diagnostics for fps, scale, pad and tile, alongside codec-call and total FFmpeg timings. The diagnostic logger filters the debug stream down to benchmark records and frame-flow summaries.
+- Removed the unused legacy MPV player host, its dependencies and bridge, duplicate player copy, and unused JavaScript snapshots. The player is now a single generic-named v30 HTML file under static/.
+- Smoothed playback progress tracking with requestAnimationFrame, flattened the seek rail, removed player/chat hover tooltips, and adjusted volume, timer and fullscreen alignment.
+- Channel probe errors are written to the manager log rather than displayed as a long message below the channel row. Storyboard generation no longer spins; its completion checkmark clears automatically.
 
 2.4.0
 - Increased CPU storyboard filter and encoder threading with a balanced allocation, capped at 8 threads per stage. The selected thread count is stored in index.json and included in the manager log.

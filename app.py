@@ -1645,6 +1645,7 @@ class Manager:
 
                     with self.lock:
                         rt = self.runtime.setdefault(ref, {})
+                        previous_error = str(rt.get("last_error") or "")
                         rt.update(result)
                         rt["last_checked"] = iso_now()
                         if result["status"] == "offline":
@@ -1666,6 +1667,13 @@ class Manager:
                         should_auto_record = bool(current_row and current_row.get("auto_record"))
                         check_delay = self._next_check_delay(result["status"], should_auto_record, poll)
                         rt["next_check_monotonic"] = time.monotonic() + check_delay
+
+                    current_error = str(result.get("error") or "").strip()
+                    if result["status"] == "error" and current_error and current_error != previous_error:
+                        self._add_log(
+                            "manager",
+                            f"Channel check failed for {PLATFORM_LABELS[platform]} / {name}: {current_error}"
+                        )
 
                     if result["status"] == "live" and still_monitoring and should_auto_record:
                         try:
@@ -3141,14 +3149,40 @@ class Manager:
                 pass
 
     def _run_storyboard_ffmpeg(self, key: str, command: list[str], timeout: int,
-                               log_path: Path) -> tuple[int, str]:
-        """Run FFmpeg with shutdown, timeout and user-cancellation handling."""
+                               log_path: Path, capture_benchmark_only: bool = False) -> tuple[int, str]:
+        """Run FFmpeg with cancellation and optionally retain only benchmark diagnostics."""
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         if os.name == "nt":
             creationflags |= getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
         with log_path.open("w", encoding="utf-8", errors="replace") as log_file:
-            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                       stderr=log_file, creationflags=creationflags)
+            process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE if capture_benchmark_only else log_file,
+                creationflags=creationflags,
+            )
+            stderr_reader = None
+            if capture_benchmark_only and process.stderr is not None:
+                def collect_benchmark_lines() -> None:
+                    try:
+                        for raw_line in iter(process.stderr.readline, b""):
+                            line = raw_line.decode("utf-8", errors="replace")
+                            lowered = line.lower()
+                            if ("[bench @" in lowered or "frames in," in lowered
+                                    or "warning" in lowered or "error" in lowered):
+                                log_file.write(line)
+                    finally:
+                        try:
+                            process.stderr.close()
+                        except OSError:
+                            pass
+
+                stderr_reader = threading.Thread(
+                    target=collect_benchmark_lines,
+                    name=f"StoryboardFFmpegLog-{key}",
+                    daemon=True,
+                )
+                stderr_reader.start()
+
             with self.lock:
                 self._storyboard_processes[key] = process
                 cancelled_before_start = key in self._storyboard_cancel_requested
@@ -3186,6 +3220,8 @@ class Manager:
                     )
                 return_code = int(process.returncode or 0)
             finally:
+                if stderr_reader is not None:
+                    stderr_reader.join(timeout=15)
                 with self.lock:
                     if self._storyboard_processes.get(key) is process:
                         self._storyboard_processes.pop(key, None)
@@ -3198,7 +3234,7 @@ class Manager:
 
     @staticmethod
     def _parse_storyboard_benchmark(log_path: Path) -> dict[str, Any]:
-        """Aggregate FFmpeg's per-codec-call benchmark output."""
+        """Aggregate codec calls, per-filter latency, fps throughput and FFmpeg wall time."""
         step_pattern = re.compile(
             r"^\s*bench:\s*(\d+)\s+user\s+(\d+)\s+sys\s+(\d+)\s+real\s+(.+?)\s*$",
             re.IGNORECASE,
@@ -3207,10 +3243,23 @@ class Manager:
             r"^\s*bench:\s*utime=([\d.]+)s\s+stime=([\d.]+)s\s+rtime=([\d.]+)s\s*$",
             re.IGNORECASE,
         )
+        filter_pattern = re.compile(
+            r"^\[bench @ (0x[0-9a-f]+)\]\s+t:([\d.]+)\s+avg:([\d.]+)\s+max:([\d.]+)\s+min:([\d.]+)\s*$",
+            re.IGNORECASE,
+        )
+        fps_pattern = re.compile(
+            r"^\[Parsed_fps_\d+ @ [^\]]+\]\s+(\d+) frames in, (\d+) frames out; "
+            r"(\d+) frames dropped, (\d+) frames duplicated\.",
+            re.IGNORECASE,
+        )
         totals = {
             name: {"calls": 0, "user_us": 0, "sys_us": 0, "real_us": 0}
             for name in ("decode", "encode", "flush", "other")
         }
+        filter_order = ("fps", "scale", "pad", "tile")
+        filter_contexts: list[str] = []
+        filter_stats: dict[str, dict[str, Any]] = {}
+        fps_flow = None
         ffmpeg_total = None
         try:
             with log_path.open("r", encoding="utf-8", errors="replace") as log_file:
@@ -3227,12 +3276,39 @@ class Manager:
                         item["sys_us"] += int(match.group(2))
                         item["real_us"] += int(match.group(3))
                         continue
+
                     match = total_pattern.match(line)
                     if match:
                         ffmpeg_total = {
                             "user_seconds": float(match.group(1)),
                             "sys_seconds": float(match.group(2)),
                             "real_seconds": float(match.group(3)),
+                        }
+                        continue
+
+                    match = filter_pattern.match(line)
+                    if match:
+                        context = match.group(1).lower()
+                        if context not in filter_contexts:
+                            filter_contexts.append(context)
+                        stage_index = filter_contexts.index(context)
+                        if stage_index < len(filter_order):
+                            stage_name = filter_order[stage_index]
+                            item = filter_stats.setdefault(stage_name, {"samples": 0})
+                            item["samples"] += 1
+                            item["last_ms"] = round(float(match.group(2)) * 1000, 3)
+                            item["avg_ms"] = round(float(match.group(3)) * 1000, 3)
+                            item["max_ms"] = round(float(match.group(4)) * 1000, 3)
+                            item["min_ms"] = round(float(match.group(5)) * 1000, 3)
+                        continue
+
+                    match = fps_pattern.match(line.strip())
+                    if match:
+                        fps_flow = {
+                            "frames_in": int(match.group(1)),
+                            "frames_out": int(match.group(2)),
+                            "frames_dropped": int(match.group(3)),
+                            "frames_duplicated": int(match.group(4)),
                         }
         except OSError:
             return {"available": False, "reason": "benchmark_log_unavailable"}
@@ -3245,13 +3321,20 @@ class Manager:
                 "sys_seconds": round(item["sys_us"] / 1_000_000, 3),
                 "real_seconds": round(item["real_us"] / 1_000_000, 3),
             }
-        if not any(item["calls"] for item in totals.values()) and ffmpeg_total is None:
+        if (not any(item["calls"] for item in totals.values())
+                and ffmpeg_total is None and not filter_stats):
             return {"available": False, "reason": "no_benchmark_records"}
         return {
             "available": True,
             "stages": stages,
+            "filter_stages": filter_stats,
+            "fps_flow": fps_flow,
             "ffmpeg_total": ffmpeg_total,
-            "note": "Summed per-call real times may overlap during concurrent FFmpeg processing.",
+            "note": (
+                "Filter bench values are per-frame latency averages, not exclusive CPU totals. "
+                "The fps stage samples frames emitted by fps, not every dropped input frame. "
+                "Summed codec-call real times may overlap during concurrent processing."
+            ),
         }
 
     def _generate_archive_storyboard(self, key: str, session_dir: Path,
@@ -3285,12 +3368,18 @@ class Manager:
         temp_dir.mkdir(parents=True, exist_ok=False)
         try:
             image_extension = "webp"
-            video_filter = (
-                f"fps=1/{interval:g}:round=down,"
-                f"scale={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:force_original_aspect_ratio=decrease,"
-                f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
+            fps_filter = f"fps=1/{interval:g}:round=down"
+            scale_filter = (
+                f"scale={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:"
+                "force_original_aspect_ratio=decrease"
+            )
+            pad_filter = (
+                f"pad={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:(ow-iw)/2:(oh-ih)/2"
+            )
+            tile_filter = (
                 f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
             )
+            video_filter = ",".join((fps_filter, scale_filter, pad_filter, tile_filter))
             timeout = max(1800, min(86400, int(duration * 3 + 600)))
             # Reserve roughly half the logical cores for filters and half for encoding.
             thread_count = max(1, min((os.cpu_count() or 2) // 2, 8))
@@ -3298,6 +3387,13 @@ class Manager:
                 "1", "true", "yes", "on"
             }
             benchmark_options = ["-benchmark_all", "-benchmark", "-nostats"] if benchmark_enabled else []
+            if benchmark_enabled:
+                video_filter = ",".join((
+                    f"bench=start,{fps_filter},bench=stop",
+                    f"bench=start,{scale_filter},bench=stop",
+                    f"bench=start,{pad_filter},bench=stop",
+                    f"bench=start,{tile_filter},bench=stop",
+                ))
             benchmark_summary: dict[str, Any] | None = None
 
             def run_cpu_attempt(extension: str) -> tuple[int, str, list[Path]]:
@@ -3310,7 +3406,7 @@ class Manager:
                 else:
                     codec_args = ["-c:v", "mjpeg", "-q:v", "5"]
                 command = [
-                    ffmpeg, "-hide_banner", "-loglevel", "info" if benchmark_enabled else "error",
+                    ffmpeg, "-hide_banner", "-loglevel", "debug" if benchmark_enabled else "error",
                     "-nostdin", "-y", *benchmark_options,
                     "-i", str(video_path),
                     "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
@@ -3319,7 +3415,8 @@ class Manager:
                 ]
                 benchmark_log = attempt_dir / f"ffmpeg-{extension}.log"
                 return_code, detail = self._run_storyboard_ffmpeg(
-                    key, command, timeout, benchmark_log
+                    key, command, timeout, benchmark_log,
+                    capture_benchmark_only=benchmark_enabled,
                 )
                 if benchmark_enabled:
                     benchmark_summary = self._parse_storyboard_benchmark(benchmark_log)
@@ -3502,6 +3599,21 @@ class Manager:
                                 benchmark_parts.append(
                                     f"{stage_name} Σreal {stage_seconds:.2f} s / {calls:,} calls"
                                 )
+                        filters = benchmark.get("filter_stages") or {}
+                        for filter_name in ("fps", "scale", "pad", "tile"):
+                            filter_metrics = filters.get(filter_name) or {}
+                            if filter_metrics.get("samples"):
+                                benchmark_parts.append(
+                                    f"{filter_name} avg {float(filter_metrics.get('avg_ms') or 0):.3f} ms "
+                                    f"(n={int(filter_metrics['samples']):,})"
+                                )
+                        fps_flow = benchmark.get("fps_flow") or {}
+                        if fps_flow:
+                            benchmark_parts.append(
+                                f"fps {int(fps_flow.get('frames_in') or 0):,} in → "
+                                f"{int(fps_flow.get('frames_out') or 0):,} out · "
+                                f"{int(fps_flow.get('frames_dropped') or 0):,} dropped"
+                            )
                         total = benchmark.get("ffmpeg_total") or {}
                         if total.get("real_seconds") is not None:
                             benchmark_parts.append(f"FFmpeg wall {float(total['real_seconds']):.2f} s")
@@ -4462,27 +4574,27 @@ PLAYER_BOOTSTRAP = r"""
       }
       if (!stateResponse.ok) throw new Error('Не удалось получить состояние активной записи.');
       const state = await stateResponse.json();
-      window.__KICK_LIVE_MODE = true;
-      window.__KICK_LIVE_HLS_URL = '/api/live-manifest?' + new URLSearchParams({key});
-      window.__KICK_LIVE_THUMBNAIL_URL = '/api/live-thumbnail?' + new URLSearchParams({key});
-      window.__KICK_LIVE_CHAT_URL = '/api/live-chat?' + new URLSearchParams({key});
-      window.__KICK_LIVE_STATE_URL = '/api/live-state?' + new URLSearchParams({key});
-      window.__KICK_LIVE_MP4_URL = fileUrl('video.mp4');
-      window.__KICK_LIVE_CHAT_OFFSET = initialLiveChatOffset;
+      window.__SAM_LIVE_MODE = true;
+      window.__SAM_LIVE_HLS_URL = '/api/live-manifest?' + new URLSearchParams({key});
+      window.__SAM_LIVE_THUMBNAIL_URL = '/api/live-thumbnail?' + new URLSearchParams({key});
+      window.__SAM_LIVE_CHAT_URL = '/api/live-chat?' + new URLSearchParams({key});
+      window.__SAM_LIVE_STATE_URL = '/api/live-state?' + new URLSearchParams({key});
+      window.__SAM_LIVE_MP4_URL = fileUrl('video.mp4');
+      window.__SAM_LIVE_CHAT_OFFSET = initialLiveChatOffset;
       makeFileList(document.getElementById('videoFile'), new File([], 'LIVE-DVR.m3u8', {type:'application/vnd.apple.mpegurl'}));
-      if (typeof window.__kickLoadArchive !== 'function') throw new Error('Не удалось инициализировать проигрыватель.');
-      await window.__kickLoadArchive();
+      if (typeof window.__samLoadArchive !== 'function') throw new Error('Не удалось инициализировать проигрыватель.');
+      await window.__samLoadArchive();
       setStatus(state.stopping ? 'Recording завершается. Доступен просмотр уже записанной части.' : 'Live DVR подключён. Можно перематывать назад в пределах текущей записи.', 'ok');
       return;
     }
     const videoResponse = await fetchFile('video-info');
     const videoInfo = await videoResponse.json();
     makeFileList(document.getElementById('videoFile'), new File([], videoInfo.name || 'video.mp4', {type:'video/mp4'}));
-    window.__KICK_REMOTE_VIDEO_URL = fileUrl(videoInfo.name || 'video.mp4');
-    window.__KICK_REMOTE_STORYBOARD_KEY = key;
-    window.__KICK_REMOTE_STORYBOARD_URL = '/api/archive-storyboard?' + new URLSearchParams({key});
-    if (typeof window.__kickLoadArchive !== 'function') throw new Error('Не удалось инициализировать проигрыватель.');
-    await window.__kickLoadArchive();
+    window.__SAM_REMOTE_VIDEO_URL = fileUrl(videoInfo.name || 'video.mp4');
+    window.__SAM_REMOTE_STORYBOARD_KEY = key;
+    window.__SAM_REMOTE_STORYBOARD_URL = '/api/archive-storyboard?' + new URLSearchParams({key});
+    if (typeof window.__samLoadArchive !== 'function') throw new Error('Не удалось инициализировать проигрыватель.');
+    await window.__samLoadArchive();
   } catch (error) {
     setStatus(error.message || String(error), true);
   }
@@ -4492,7 +4604,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.4.1"
+    server_version = "StreamArchiveManager/2.4.2"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4570,108 +4682,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/" or path == "/index.html":
             self._send_file(STATIC_DIR / "index.html", "text/html; charset=utf-8")
             return
-        if path == "/native-player-bridge.js":
-            bridge_path = STATIC_DIR / "native-player-bridge.js"
-            if bridge_path.is_file():
-                self._send_file(bridge_path, "text/javascript; charset=utf-8")
-            else:
-                self._send_json({"error": "Native player bridge is missing."}, 404)
-            return
-        if path == "/qwebchannel.js":
-            # The player page is served from http://127.0.0.1. Chromium blocks
-            # an http page from loading Qt's qrc:// resource directly, so the
-            # native host extracts Qt's bundled script into this same-origin
-            # static route before creating any WebEngine views.
-            qwebchannel_path = STATIC_DIR / "qwebchannel.js"
-            if qwebchannel_path.is_file():
-                self._send_file(qwebchannel_path, "text/javascript; charset=utf-8")
-            else:
-                self._send_json({"error": "Qt WebChannel JavaScript resource was not initialized."}, 503)
-            return
         if path == "/player":
-            player_path = STATIC_DIR / "Kick-VOD-Player.html"
+            player_path = STATIC_DIR / "SAM-VOD-Player-v30.html"
             html = player_path.read_text(encoding="utf-8")
-            if getattr(self.server, "mpv_mode", False):
-                native_head = r"""
-<script src="/qwebchannel.js" onerror="console.error('[SAM/MPV] Failed to load same-origin /qwebchannel.js')"></script>
-<script>
-  window.__SAM_NATIVE_MODE = true;
-  window.__samNativeCalls = [];
-  window.__samNativeStates = [];
-  if (typeof QWebChannel !== 'function' || !window.qt || !qt.webChannelTransport) {
-    console.error('[SAM/MPV] Qt WebChannel bootstrap is unavailable; native playback bridge cannot start.');
-  } else new QWebChannel(qt.webChannelTransport, function(channel) {
-    window.samNative = channel.objects.samNative;
-    console.info('[SAM/MPV] QWebChannel connected; native playback bridge ready.');
-    window.samNative.stateChanged.connect(function(raw) {
-      try {
-        const state = JSON.parse(raw);
-        if (window.__samNativePushState) window.__samNativePushState(state);
-        else window.__samNativeStates.push(state);
-      } catch (error) { console.error('[SAM/MPV] invalid player state', error); }
-    });
-    window.samNative.messageChanged.connect(function(message) {
-      console.info('[SAM/MPV]', message);
-      const info = document.getElementById('videoInfo');
-      if (info && String(message).startsWith('Ошибка')) info.textContent = message;
-      if (window.__SAMNativeFallback &&
-          (String(message).startsWith('Ошибка: libmpv не открыл запись:') ||
-           String(message).startsWith('Ошибка видеовывода libmpv:'))) {
-        window.__SAMNativeFallback(message);
-      }
-    });
-    if (window.__samNativeFlushCalls) window.__samNativeFlushCalls();
-    else for (const [name, args] of window.__samNativeCalls.splice(0)) {
-      try { window.samNative[name](...args); } catch (error) { console.warn(error); }
-    }
-    window.dispatchEvent(new Event('sam-native-ready'));
-    const reportVideoRect = () => {
-      const video = document.getElementById('video');
-      const workspace = document.getElementById('workspace');
-      if (!video || !workspace || !window.samNative) return;
-      const rect = video.getBoundingClientRect();
-      const visible = getComputedStyle(workspace).display !== 'none' && rect.width > 40 && rect.height > 40;
-      window.samNative.setVideoRect(rect.left, rect.top, rect.width, rect.height, visible);
-    };
-    let rectFrame = 0;
-    const scheduleRect = () => {
-      if (rectFrame) return;
-      rectFrame = requestAnimationFrame(() => { rectFrame = 0; reportVideoRect(); });
-    };
-    window.addEventListener('resize', scheduleRect);
-    window.addEventListener('scroll', scheduleRect, true);
-    const watchPlayerGeometry = () => {
-      const video = document.getElementById('video');
-      const workspace = document.getElementById('workspace');
-      if (video && workspace && window.ResizeObserver) {
-        const observer = new ResizeObserver(scheduleRect);
-        observer.observe(video);
-        observer.observe(workspace);
-      }
-      if (workspace && window.MutationObserver) {
-        new MutationObserver(scheduleRect).observe(workspace, {attributes:true, attributeFilter:['style','class']});
-      }
-      scheduleRect();
-      window.setInterval(reportVideoRect, 300);
-    };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchPlayerGeometry, {once:true});
-    else watchPlayerGeometry();
-  });
-</script>
-<script src="/native-player-bridge.js"></script>
-<style>
-  html, body, .app { background: transparent !important; }
-  #workspace, .workspace-grid, #videoPanel { background: transparent !important; }
-  #video { opacity: 0 !important; background: transparent !important; }
-  #videoPanel { overflow: visible !important; }
-  #seekFrameOverlay { display: none !important; }
-  #video.sam-native-fallback { opacity: 1 !important; background: #000 !important; }
-  #videoPanel.sam-native-fallback { background: #000 !important; }
-</style>
-"""
-                html = html.replace("</head>", native_head + "\n</head>", 1)
-            html = html.replace("videoObjectUrl = URL.createObjectURL(videoFile);", "videoObjectUrl = window.__KICK_REMOTE_VIDEO_URL || URL.createObjectURL(videoFile);")
-            html = html.replace("  updatePlaybackButton();\n  updateVolumeControls();", "  window.__kickLoadArchive = loadArchive;\n  updatePlaybackButton();\n  updateVolumeControls();")
+            html = html.replace("videoObjectUrl = URL.createObjectURL(videoFile);", "videoObjectUrl = window.__SAM_REMOTE_VIDEO_URL || URL.createObjectURL(videoFile);")
+            html = html.replace("  updatePlaybackButton();\n  updateVolumeControls();", "  window.__samLoadArchive = loadArchive;\n  updatePlaybackButton();\n  updateVolumeControls();")
             html = html.replace("</body>", PLAYER_BOOTSTRAP + "\n</body>")
             body = html.encode("utf-8")
             self.send_response(200)
@@ -4933,14 +4948,10 @@ def main() -> None:
     url = f"http://{host}:{port}"
     print("=" * 64)
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
-    mpv_mode = "--mpv" in sys.argv
-    server.mpv_mode = mpv_mode
-    print("Stream Archive Manager 2.4.1")
+    print("Stream Archive Manager 2.4.2")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
-    elif mpv_mode:
-        print("Playback engine: libmpv (legacy Qt OpenGL Render API)")
     print(f"Archive folder:  {MANAGER.config.get('archive_root')}")
     if MANAGER.config.get("monitoring_enabled"):
         print("Monitoring is ON: at least one channel has Auto enabled.")
@@ -4988,22 +4999,6 @@ def main() -> None:
         finally:
             MANAGER.shutdown()
             server.server_close()
-        return
-    if mpv_mode:
-        server_thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True)
-        server_thread.start()
-        try:
-            from mpv_player_shell import run_mpv_shell
-            run_mpv_shell(url)
-        except Exception as exc:
-            print("\nLegacy libmpv host could not start:")
-            print(f"{type(exc).__name__}: {exc}")
-            print("Run Install-MPV-Dependencies.bat and verify that libmpv/mpv-2.dll is installed.")
-            input("Press Enter to close...")
-        finally:
-            server.shutdown()
-            server.server_close()
-            MANAGER.shutdown()
         return
     if "--no-browser" not in sys.argv:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
