@@ -1,3 +1,6 @@
+2.4.6
+- Removed native hover tooltips throughout the VOD player, including static title attributes and dynamically assigned titles on controls, chat elements, file labels, emotes and badges. Accessibility labels and visible control text remain unchanged.
+
 2.4.5
 - Restored the volume percentage capsule's raised appearance in the idle mouse-hover state by adding a persistent soft outer shadow; kept its dimensions, shape, gradient and burst animation unchanged.
 
