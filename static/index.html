@@ -90,20 +90,16 @@
   background:linear-gradient(180deg,#20553e,#173d2e);
   box-shadow:inset 0 1px #ffffff20,0 2px 7px #0e4b3033;
 }
-.archive-actions .archive-storyboard-controls { display:inline-flex; align-items:center; gap:5px; }
-.archive-actions .archive-storyboard-cancel {
-  width:30px; height:30px; min-height:30px; padding:0; flex:0 0 30px;
-  display:inline-flex; align-items:center; justify-content:center;
-  border-radius:50%; border:1px solid #79505a;
-  background:linear-gradient(180deg,#4a2a31,#321f26);
-  color:#ffb1b8; line-height:1;
-  box-shadow:inset 0 1px #ffffff12,0 2px 6px #0003;
+.archive-actions .archive-storyboard-action.loading {
+  border-color:#8b4652;
+  background:linear-gradient(180deg,#642e39,#43232c);
+  color:#ffd0d5;
+  box-shadow:inset 0 1px #ffffff20,0 2px 7px #3a152033;
 }
-.archive-actions .archive-storyboard-cancel svg { width:15px; height:15px; display:block; }
-.archive-actions .archive-storyboard-cancel:hover:not(:disabled) {
-  border-color:#a96b76; background:linear-gradient(180deg,#60343d,#48272f); color:#fff0f2;
+.archive-actions .archive-storyboard-action.loading:hover:not(:disabled) {
+  border-color:#a65a68;
+  background:linear-gradient(180deg,#75404b,#512a34);
 }
-.archive-actions .archive-storyboard-cancel[hidden] { display:none !important; }
 
 /* Compact, tactile toggle switch for per-channel automatic recording. */
 .channel-toggles { display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-width:120px; }
@@ -196,6 +192,7 @@
 .channel-table .row-actions .record-action:hover:not(:disabled) { background:linear-gradient(112deg,#ff7a8d 0%,#f64262 48%,#db1c48 100%); border-color:#ffabb6; color:#fff; box-shadow:0 4px 16px #ec315355,inset 0 1px #ffffff77,inset 0 -1px #8e0c2d55; }
 .channel-table .row-actions .record-action:disabled { filter:saturate(.55); opacity:.5; box-shadow:inset 0 1px #ffffff35; }
 .channel-table .row-actions .record-action.record-action-muted { border-color:transparent; color:#d8dde3; background:linear-gradient(112deg,#8b96a2 0%,#747f8c 48%,#5f6b78 100%); text-shadow:0 1px 1px #30394466; box-shadow:inset 0 1px #ffffff66,inset 0 -1px #424b55; }
+.channel-table .row-actions .record-action.record-action-muted::after { display:none; }
 .channel-table .row-actions .record-action.record-action-muted:disabled { border-color:transparent; opacity:.62; filter:saturate(.42); cursor:not-allowed; box-shadow:inset 0 1px #ffffff66,inset 0 -1px #424b55; }
 .channel-table .row-actions .rec-mark { width:13px; height:13px; flex:0 0 13px; display:grid; place-items:center; border:1.5px solid #ffffffd9; border-radius:50%; box-shadow:0 0 0 2px #ffffff24; }
 .channel-table .row-actions .rec-mark::after { content:""; width:5px; height:5px; border-radius:50%; background:#fff; box-shadow:0 0 5px #fff9; }
@@ -1075,6 +1072,7 @@ const storyboardButtonStates = new Map();
 const storyboardButtonReadyTimers = new Map();
 const storyboardButtonIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="13" height="15" rx="2.5" stroke="currentColor" stroke-width="1.7"/><rect x="8" y="6" width="13" height="15" rx="2.5" fill="#1b2531" stroke="currentColor" stroke-width="1.7"/><path d="M10.5 10h2.5m-2.5 3.5h2.5m3-3.5h2.5m-2.5 3.5h2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const storyboardReadyIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5.5 12.5 4.1 4.1L19 7.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const storyboardStopIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor"/></svg>';
 function setStoryboardButtonState(key,state){
   const existingTimer=storyboardButtonReadyTimers.get(key);
   if(existingTimer){clearTimeout(existingTimer);storyboardButtonReadyTimers.delete(key);}
@@ -1084,18 +1082,13 @@ function setStoryboardButtonState(key,state){
   document.querySelectorAll('[data-storyboard]').forEach(button=>{
     if(button.dataset.storyboard!==key)return;
     const ready=state==='ready';
-    button.classList.remove('loading');
+    button.classList.toggle('loading',cancellable);
     button.classList.toggle('ready',ready);
-    button.disabled=active;
-    button.innerHTML=ready?storyboardReadyIcon:storyboardButtonIcon;
-    button.title=state==='cancelling'?'Cancelling storyboard generation':state==='finalizing'?'Finishing storyboard':active?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording';
-    button.setAttribute('aria-label',state==='cancelling'?'Cancelling storyboard':state==='finalizing'?'Finishing storyboard':active?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard');
+    button.disabled=state==='cancelling'||state==='finalizing';
+    button.innerHTML=cancellable?storyboardStopIcon:ready?storyboardReadyIcon:storyboardButtonIcon;
+    button.title=cancellable?'Cancel storyboard generation':state==='cancelling'?'Cancelling storyboard generation':state==='finalizing'?'Finishing storyboard':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording';
+    button.setAttribute('aria-label',cancellable?'Cancel storyboard generation':state==='cancelling'?'Cancelling storyboard':state==='finalizing'?'Finishing storyboard':ready?'Storyboard generated':'Generate storyboard');
     if(active)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');
-  });
-  document.querySelectorAll('[data-storyboard-cancel]').forEach(button=>{
-    if(button.dataset.storyboardCancel!==key)return;
-    button.hidden=!cancellable;
-    button.disabled=!cancellable;
   });
   if(state==='ready'){
     const timer=window.setTimeout(()=>{
@@ -1109,12 +1102,12 @@ function storyboardButtonMarkup(key){
   const state=storyboardButtonStates.get(key)||'';
   const active=['loading','cancelling','finalizing'].includes(state),ready=state==='ready';
   const cancellable=state==='loading';
-  const mainClass='archive-storyboard-action'+(ready?' ready':'');
-  const mainTitle=active?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording';
-  const mainLabel=active?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard';
-  const mainButton='<button class="'+mainClass+'" data-storyboard="'+esc(key)+'" title="'+mainTitle+'" aria-label="'+mainLabel+'"'+(active?' disabled aria-busy="true"':'')+'>'+(ready?storyboardReadyIcon:storyboardButtonIcon)+'</button>';
-  const cancelButton='<button type="button" class="archive-storyboard-cancel" data-storyboard-cancel="'+esc(key)+'" title="Cancel storyboard generation" aria-label="Cancel storyboard generation"'+(cancellable?'':' hidden')+'><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor"/></svg></button>';
-  return '<span class="archive-storyboard-controls">'+mainButton+cancelButton+'</span>';
+  const mainClass='archive-storyboard-action'+(cancellable?' loading':'')+(ready?' ready':'');
+  const mainTitle=cancellable?'Cancel storyboard generation':active?'Storyboard generation in progress':ready?'Storyboard generated':'Generate storyboard thumbnails for this recording';
+  const mainLabel=cancellable?'Cancel storyboard generation':active?'Generating storyboard':ready?'Storyboard generated':'Generate storyboard';
+  const disabled=state==='cancelling'||state==='finalizing';
+  const mainButton='<button class="'+mainClass+'" data-storyboard="'+esc(key)+'" title="'+mainTitle+'" aria-label="'+mainLabel+'"'+(disabled?' disabled':'')+(active?' aria-busy="true"':'')+'>'+(cancellable?storyboardStopIcon:ready?storyboardReadyIcon:storyboardButtonIcon)+'</button>';
+  return mainButton;
 }
 
 const pages = {
@@ -1461,6 +1454,22 @@ function renderArchives(targetId,items){
   el.querySelectorAll('[data-remux]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;b.textContent='Creating…';try{const result=await api(`/api/archive/${encodeURIComponent(b.dataset.remux)}/remux`,{method:'POST',body:'{}'});toast(result.message);await refresh();}catch(e){b.disabled=false;b.textContent='⇄ Create MP4';toast(e.message,true);}}));
   el.querySelectorAll('[data-storyboard]').forEach(b=>b.addEventListener('click',async()=>{
     const key=b.dataset.storyboard;
+    if(storyboardButtonStates.get(key)==='loading'){
+      b.disabled=true;
+      try{
+        const result=await api('/api/archive-storyboard-cancel',{method:'POST',body:JSON.stringify({key})});
+        if(result.state==='cancelled'){setStoryboardButtonState(key,'');toast('Storyboard generation cancelled.');return;}
+        if(result.state==='ready'){setStoryboardButtonState(key,'ready');toast('Storyboard finished before cancellation was accepted.');return;}
+        if(result.state==='finalizing'){setStoryboardButtonState(key,'finalizing');return;}
+        if(result.state==='idle'){setStoryboardButtonState(key,'');return;}
+        setStoryboardButtonState(key,'cancelling');
+      }catch(e){
+        setStoryboardButtonState(key,'loading');
+        toast(e.message,true);
+      }
+      return;
+    }
+    if(['cancelling','finalizing'].includes(storyboardButtonStates.get(key)))return;
     setStoryboardButtonState(key,'loading');
     try{
       const result=await api('/api/archive-storyboard-generate',{method:'POST',body:JSON.stringify({key})});
@@ -1480,21 +1489,6 @@ function renderArchives(targetId,items){
       }
       throw new Error('Storyboard generation is taking longer than expected.');
     }catch(e){setStoryboardButtonState(key,'');toast(e.message,true);}
-  }));
-  el.querySelectorAll('[data-storyboard-cancel]').forEach(b=>b.addEventListener('click',async()=>{
-    const key=b.dataset.storyboardCancel;
-    b.disabled=true;
-    try{
-      const result=await api('/api/archive-storyboard-cancel',{method:'POST',body:JSON.stringify({key})});
-      if(result.state==='cancelled'){setStoryboardButtonState(key,'');toast('Storyboard generation cancelled.');return;}
-      if(result.state==='ready'){setStoryboardButtonState(key,'ready');toast('Storyboard finished before cancellation was accepted.');return;}
-      if(result.state==='finalizing'){setStoryboardButtonState(key,'finalizing');return;}
-      if(result.state==='idle'){setStoryboardButtonState(key,'');return;}
-      setStoryboardButtonState(key,'cancelling');
-    }catch(e){
-      setStoryboardButtonState(key,'loading');
-      toast(e.message,true);
-    }
   }));
   el.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{const key=b.dataset.delete;b.disabled=true;try{const result=await api(`/api/archive/${encodeURIComponent(key)}`,{method:'DELETE'});toast(result.message||'Archive deleted.');await refresh();}catch(e){b.disabled=false;toast(e.message,true);}}));
 }

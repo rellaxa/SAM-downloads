@@ -1,3 +1,10 @@
+2.4.3
+- Fixed seek-playhead stutter and playback desynchronization by removing the competing per-frame progress writer; restored the existing timeupdate and keyboard feedback ownership.
+- Shifted the volume hover surface inward to prevent the percentage pill from being clipped at the video edge without changing its rounded shape.
+- Removed the Fullscreen button's static translate offset; its position is now centered by the existing equal flex gaps in both normal and fullscreen layouts.
+- Replaced the separate storyboard cancel button with a same-size stop state on the original storyboard button.
+- Kept the disabled REC inner highlight and removed its separate white inset pseudo-border.
+
 2.4.2
 - Added per-filter FFmpeg storyboard diagnostics for fps, scale, pad and tile, alongside codec-call and total FFmpeg timings. The diagnostic logger filters the debug stream down to benchmark records and frame-flow summaries.
 - Removed the unused legacy MPV player host, its dependencies and bridge, duplicate player copy, and unused JavaScript snapshots. The player is now a single generic-named v30 HTML file under static/.
