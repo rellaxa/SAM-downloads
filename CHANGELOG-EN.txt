@@ -1,3 +1,6 @@
+2.4.5
+- Restored the volume percentage capsule's raised appearance in the idle mouse-hover state by adding a persistent soft outer shadow; kept its dimensions, shape, gradient and burst animation unchanged.
+
 2.4.4
 - Fixed playback seek-playhead stutter by sampling the media clock with requestAnimationFrame. Playback, keyboard feedback, pointer scrubbing and paused-state updates now have non-competing position ownership.
 
