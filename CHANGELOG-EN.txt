@@ -1,3 +1,6 @@
+2.4.15
+- Improved NVDEC storyboard diagnostics: CUDA scale submission and the following hwdownload synchronization/transfer are measured separately. Corrected modern FFmpeg filter-stage mapping for the longer CUDA filter graph. The normal generation pipeline, selected frames, and image output are unchanged.
+
 2.4.14
 - Restored the NVIDIA NVDEC storyboard path with the correct filter order: FPS selection now runs on GPU frames before CUDA downscaling and hwdownload. Only selected 2-second frames are scaled and transferred to system memory, instead of scaling/downloading every source frame.
 - Preserved automatic fallback order: NVDEC + CUDA, NVDEC + CPU filters, then CPU decoding. The selected processing mode is stored in storyboard/index.json and shown in the manager log.
