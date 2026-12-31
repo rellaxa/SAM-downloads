@@ -1,3 +1,6 @@
+2.4.13
+- Clarified the benchmark's "other" bucket label: it contains only FFmpeg benchmark records with unclassified step names, not all CPU time outside decoder/encoder calls.
+
 2.4.12
 - Added the previously omitted FFmpeg benchmark "other" bucket to the manager summary so time between codec calls is visible. Renamed the tile metric in the log to "tile batch latency" to avoid presenting batch accumulation time as tile-only processing cost.
 

@@ -3639,7 +3639,7 @@ class Manager:
                             calls = int(metrics.get("calls") or 0)
                             if calls:
                                 stage_seconds = float(metrics.get("real_seconds") or 0.0)
-                                label = "other (between codec calls)" if stage_name == "other" else stage_name
+                                label = "other (unclassified labelled steps)" if stage_name == "other" else stage_name
                                 benchmark_parts.append(
                                     f"{label} Σreal {stage_seconds:.2f} s / {calls:,} calls"
                                 )
@@ -4659,7 +4659,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.4.12"
+    server_version = "StreamArchiveManager/2.4.13"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -5003,7 +5003,7 @@ def main() -> None:
     url = f"http://{host}:{port}"
     print("=" * 64)
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
-    print("Stream Archive Manager 2.4.12")
+    print("Stream Archive Manager 2.4.13")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
