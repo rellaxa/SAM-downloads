@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.4.13-238636?style=for-the-badge" alt="Version 2.4.13" />
+  <img src="https://img.shields.io/badge/version-2.4.14-238636?style=for-the-badge" alt="Version 2.4.14" />
   <img src="https://img.shields.io/badge/platform-Windows%2011-0078D4?style=for-the-badge&logo=windows" alt="Windows 11" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10 or newer" />
   <img src="https://img.shields.io/badge/player-Chrome%20%2B%20HTML5-EA4335?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Chrome and HTML5 Video" />
@@ -67,9 +67,12 @@ HLS.js is loaded from a public CDN when Live DVR is opened, so playback of Live 
 
 ## Storyboard generation
 
-The current release uses the **CPU-only FFmpeg pipeline**. CUDA and NVDEC are not used.
+Storyboard generation prefers the **NVIDIA NVDEC + CUDA** path when the configured FFmpeg build and source codec support it.
 
+- Timestamp-based FPS selection runs while frames remain in CUDA memory. CUDA downscaling and transfer to system memory happen only after the 2-second frames have been selected, avoiding full-stream frame downloads.
+- If the CUDA filter path is unavailable, SAM falls back to NVDEC with CPU filters, then to software decoding.
 - Filter and encoder thread counts are selected from the available logical CPU cores and capped at eight per stage.
+- The selected processing mode is stored in `storyboard/index.json` and shown in the manager log.
 - WebP is preferred; JPEG is used as a fallback when the configured FFmpeg build does not provide the WebP encoder.
 - A running generation can be cancelled from the archive card. Queued work can also be removed before it starts.
 - The manager log reports the selected CPU thread count and elapsed generation time.
@@ -170,5 +173,5 @@ Please remove access tokens, private URLs, and other sensitive information befor
 ---
 
 <p align="center">
-  <sub>Stream Archive Manager · Version 2.4.13</sub>
+  <sub>Stream Archive Manager · Version 2.4.14</sub>
 </p>
