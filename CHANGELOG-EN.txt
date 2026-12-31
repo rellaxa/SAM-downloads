@@ -1,3 +1,6 @@
+2.4.11
+- Corrected CPU storyboard thread diagnostics: the benchmark launcher now lets the user compare 1 vs 8 VIDEO DECODER threads. The decoder's -threads:v option is placed before -i, while filter and encoder threads stay fixed at 8. The selected decoder count is saved in index.json and manager.log.
+
 2.4.10
 - Fixed Windows FFmpeg filter benchmark parsing: MSVC's %p pointer format may omit the 0x prefix, which previously caused all fps/scale/pad/tile measurements to be discarded. The parser now accepts both prefixed and unprefixed hexadecimal context addresses.
 

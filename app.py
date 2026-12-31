@@ -3416,6 +3416,16 @@ class Manager:
             benchmark_enabled = str(os.environ.get("SAM_STORYBOARD_BENCHMARK_ALL") or "").strip().lower() in {
                 "1", "true", "yes", "on"
             }
+            decoder_threads: int | None = None
+            if benchmark_enabled:
+                raw_decoder_threads = str(os.environ.get("SAM_STORYBOARD_DECODER_THREADS") or "").strip()
+                if raw_decoder_threads:
+                    try:
+                        decoder_threads = int(raw_decoder_threads)
+                    except ValueError as exc:
+                        raise RuntimeError("Decoder benchmark threads must be an integer (1 or 8).") from exc
+                    if decoder_threads not in (1, 8):
+                        raise RuntimeError("Decoder benchmark threads must be 1 or 8.")
             benchmark_options = ["-benchmark_all", "-benchmark", "-nostats"] if benchmark_enabled else []
             if benchmark_enabled:
                 video_filter = ",".join((
@@ -3438,9 +3448,10 @@ class Manager:
                 command = [
                     ffmpeg, "-hide_banner", "-loglevel", "debug" if benchmark_enabled else "error",
                     "-nostdin", "-y", *benchmark_options,
+                    *(["-threads:v", str(decoder_threads)] if decoder_threads is not None else []),
                     "-i", str(video_path),
                     "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
-                    "-filter_threads", str(thread_count), "-threads", str(thread_count),
+                    "-filter_threads", str(thread_count), "-threads:v", str(thread_count),
                     *codec_args, "-f", "image2", pattern,
                 ]
                 benchmark_log = attempt_dir / f"ffmpeg-{extension}.log"
@@ -3512,6 +3523,7 @@ class Manager:
                 "image_format": image_extension,
                 "processing_mode": "cpu",
                 "processing_threads": thread_count,
+                "decoder_threads": decoder_threads if decoder_threads is not None else "auto",
                 "generation_seconds": round(max(0.0, time.monotonic() - started_at), 3),
                 "source": {
                     "file": video_path.name,
@@ -3545,6 +3557,7 @@ class Manager:
                 "image_format": image_extension,
                 "processing_mode": "cpu",
                 "processing_threads": thread_count,
+                "decoder_threads": decoder_threads if decoder_threads is not None else "auto",
             }
             if benchmark_enabled:
                 result["ffmpeg_benchmark"] = benchmark_summary or {
@@ -3660,11 +3673,13 @@ class Manager:
                         )
                     else:
                         benchmark_note = " · FFmpeg benchmark unavailable"
+                decoder_threads_label = result.get("decoder_threads", "auto")
                 self._add_log(
                     "manager",
                     f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s) · "
-                    f"CPU · {result.get('processing_threads', 1)} threads · {generation_seconds:.2f} s."
-                    f"{benchmark_note}"
+                    f"CPU · decoder {decoder_threads_label} threads · "
+                    f"filters/encoder {result.get('processing_threads', 1)} threads · "
+                    f"{generation_seconds:.2f} s.{benchmark_note}"
                 )
             except StoryboardGenerationCancelled:
                 completed_at = time.monotonic()
@@ -4642,7 +4657,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.4.10"
+    server_version = "StreamArchiveManager/2.4.11"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4986,7 +5001,7 @@ def main() -> None:
     url = f"http://{host}:{port}"
     print("=" * 64)
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
-    print("Stream Archive Manager 2.4.10")
+    print("Stream Archive Manager 2.4.11")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
