@@ -1,3 +1,7 @@
+2.4.9
+- Fixed per-filter storyboard benchmark parsing for both legacy [bench @ ...] and modern [Parsed_bench_N @ ...] FFmpeg log prefixes, with explicit stage mapping for fps, scale, pad and tile.
+- Added missing-stage diagnostics, clarified that tile is measured as per-sheet batch latency (not tile-only CPU time), and recorded FFmpeg process CPU seconds plus average core usage.
+
 2.4.8
 - Restored the subtle upper light inset highlight on the inactive/disabled REC button while keeping the lower dark inset shadow removed.
 

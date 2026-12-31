@@ -3167,7 +3167,8 @@ class Manager:
                         for raw_line in iter(process.stderr.readline, b""):
                             line = raw_line.decode("utf-8", errors="replace")
                             lowered = line.lower()
-                            if ("[bench @" in lowered or "frames in," in lowered
+                            if ("[bench @" in lowered or "[parsed_bench_" in lowered
+                                    or "frames in," in lowered
                                     or lowered.lstrip().startswith("bench:")
                                     or "warning" in lowered or "error" in lowered):
                                 log_file.write(line)
@@ -3245,7 +3246,8 @@ class Manager:
             re.IGNORECASE,
         )
         filter_pattern = re.compile(
-            r"^\[bench @ (0x[0-9a-f]+)\]\s+t:([\d.]+)\s+avg:([\d.]+)\s+max:([\d.]+)\s+min:([\d.]+)\s*$",
+            r"^\[(?:Parsed_)?bench(?:_(\d+))? @ (0x[0-9a-f]+)\]\s+"
+            r"t:([\d.]+)\s+avg:([\d.]+)\s+max:([\d.]+)\s+min:([\d.]+)\s*$",
             re.IGNORECASE,
         )
         fps_pattern = re.compile(
@@ -3258,6 +3260,10 @@ class Manager:
             for name in ("decode", "encode", "flush", "other")
         }
         filter_order = ("fps", "scale", "pad", "tile")
+        # In modern FFmpeg, bench logs use Parsed_bench_N and the filter graph
+        # assigns stop nodes 2, 5, 8 and 11. Older versions log only [bench @ ptr],
+        # so those retain the pointer-order fallback below.
+        parsed_bench_stages = {2: "fps", 5: "scale", 8: "pad", 11: "tile"}
         filter_contexts: list[str] = []
         filter_stats: dict[str, dict[str, Any]] = {}
         fps_flow = None
@@ -3280,27 +3286,38 @@ class Manager:
 
                     match = total_pattern.match(line)
                     if match:
+                        user_seconds = float(match.group(1))
+                        sys_seconds = float(match.group(2))
+                        real_seconds = float(match.group(3))
+                        cpu_seconds = user_seconds + sys_seconds
                         ffmpeg_total = {
-                            "user_seconds": float(match.group(1)),
-                            "sys_seconds": float(match.group(2)),
-                            "real_seconds": float(match.group(3)),
+                            "user_seconds": user_seconds,
+                            "sys_seconds": sys_seconds,
+                            "real_seconds": real_seconds,
+                            "cpu_seconds": round(cpu_seconds, 3),
+                            "average_cores": round(cpu_seconds / real_seconds, 3) if real_seconds > 0 else None,
                         }
                         continue
 
                     match = filter_pattern.match(line)
                     if match:
-                        context = match.group(1).lower()
-                        if context not in filter_contexts:
-                            filter_contexts.append(context)
-                        stage_index = filter_contexts.index(context)
-                        if stage_index < len(filter_order):
-                            stage_name = filter_order[stage_index]
+                        parsed_index = match.group(1)
+                        context = match.group(2).lower()
+                        if parsed_index is not None:
+                            stage_name = parsed_bench_stages.get(int(parsed_index))
+                        else:
+                            if context not in filter_contexts:
+                                filter_contexts.append(context)
+                            stage_index = filter_contexts.index(context)
+                            stage_name = filter_order[stage_index] if stage_index < len(filter_order) else None
+
+                        if stage_name is not None:
                             item = filter_stats.setdefault(stage_name, {"samples": 0})
                             item["samples"] += 1
-                            item["last_ms"] = round(float(match.group(2)) * 1000, 3)
-                            item["avg_ms"] = round(float(match.group(3)) * 1000, 3)
-                            item["max_ms"] = round(float(match.group(4)) * 1000, 3)
-                            item["min_ms"] = round(float(match.group(5)) * 1000, 3)
+                            item["last_ms"] = round(float(match.group(3)) * 1000, 3)
+                            item["avg_ms"] = round(float(match.group(4)) * 1000, 3)
+                            item["max_ms"] = round(float(match.group(5)) * 1000, 3)
+                            item["min_ms"] = round(float(match.group(6)) * 1000, 3)
                         continue
 
                     match = fps_pattern.match(line.strip())
@@ -3325,16 +3342,28 @@ class Manager:
         if (not any(item["calls"] for item in totals.values())
                 and ffmpeg_total is None and not filter_stats):
             return {"available": False, "reason": "no_benchmark_records"}
+        missing_filter_stages = [name for name in filter_order if name not in filter_stats]
+        for name, item in filter_stats.items():
+            item["timing_scope"] = (
+                "per_sheet_batch_latency_including_upstream_wait" if name == "tile" else
+                "per_output_frame_latency" if name == "fps" else
+                "per_frame_latency"
+            )
         return {
             "available": True,
             "stages": stages,
             "filter_stages": filter_stats,
+            "filter_stages_available": not missing_filter_stages,
+            "missing_filter_stages": missing_filter_stages,
             "fps_flow": fps_flow,
             "ffmpeg_total": ffmpeg_total,
             "note": (
-                "Filter bench values are per-frame latency averages, not exclusive CPU totals. "
+                "Filter bench values are latency measurements, not exclusive CPU totals. "
                 "The fps stage samples frames emitted by fps, not every dropped input frame. "
-                "Summed codec-call real times may overlap during concurrent processing."
+                "The tile value is per-sheet batch latency and includes upstream processing/waiting; "
+                "it is not tile-only CPU time. "
+                "Summed codec-call real times may overlap during concurrent processing. "
+                "FFmpeg average_cores is (user_seconds + sys_seconds) / real_seconds."
             ),
         }
 
@@ -3608,6 +3637,9 @@ class Manager:
                                     f"{filter_name} avg {float(filter_metrics.get('avg_ms') or 0):.3f} ms "
                                     f"(n={int(filter_metrics['samples']):,})"
                                 )
+                        missing_filters = benchmark.get("missing_filter_stages") or []
+                        if missing_filters:
+                            benchmark_parts.append("filter timings missing: " + ", ".join(missing_filters))
                         fps_flow = benchmark.get("fps_flow") or {}
                         if fps_flow:
                             benchmark_parts.append(
@@ -3617,7 +3649,12 @@ class Manager:
                             )
                         total = benchmark.get("ffmpeg_total") or {}
                         if total.get("real_seconds") is not None:
-                            benchmark_parts.append(f"FFmpeg wall {float(total['real_seconds']):.2f} s")
+                            total_note = f"FFmpeg wall {float(total['real_seconds']):.2f} s"
+                            if total.get("cpu_seconds") is not None:
+                                total_note += f" · process CPU {float(total['cpu_seconds']):.2f} s"
+                            if total.get("average_cores") is not None:
+                                total_note += f" · {float(total['average_cores']):.2f} cores avg"
+                            benchmark_parts.append(total_note)
                         benchmark_note = " · FFmpeg benchmark: " + (
                             " · ".join(benchmark_parts) if benchmark_parts else "no codec timing records"
                         )
@@ -4605,7 +4642,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.4.8"
+    server_version = "StreamArchiveManager/2.4.9"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4949,7 +4986,7 @@ def main() -> None:
     url = f"http://{host}:{port}"
     print("=" * 64)
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
-    print("Stream Archive Manager 2.4.8")
+    print("Stream Archive Manager 2.4.9")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
