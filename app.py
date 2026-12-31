@@ -3542,6 +3542,10 @@ class Manager:
                 raise RuntimeError(detail)
 
             processing_mode, image_extension, selected_dir, selected_paths = selected_attempt
+            decoder_threads_metadata: int | str = (
+                (decoder_threads if decoder_threads is not None else "auto")
+                if processing_mode == "cpu" else "hardware"
+            )
             sheet_paths = []
             for source_path in selected_paths:
                 destination = temp_dir / source_path.name
@@ -3597,7 +3601,7 @@ class Manager:
                 "image_format": image_extension,
                 "processing_mode": processing_mode,
                 "processing_threads": thread_count,
-                "decoder_threads": decoder_threads if decoder_threads is not None else "auto",
+                "decoder_threads": decoder_threads_metadata,
                 "generation_seconds": round(max(0.0, time.monotonic() - started_at), 3),
                 "source": {
                     "file": video_path.name,
@@ -3631,7 +3635,7 @@ class Manager:
                 "image_format": image_extension,
                 "processing_mode": processing_mode,
                 "processing_threads": thread_count,
-                "decoder_threads": decoder_threads if decoder_threads is not None else "auto",
+                "decoder_threads": decoder_threads_metadata,
             }
             if benchmark_enabled:
                 result["ffmpeg_benchmark"] = benchmark_summary or {
@@ -3749,16 +3753,21 @@ class Manager:
                         )
                     else:
                         benchmark_note = " · FFmpeg benchmark unavailable"
-                decoder_threads_label = result.get("decoder_threads", "auto")
+                processing_mode = str(result.get("processing_mode") or "cpu")
                 mode_label = {
                     "nvdec_cuda_fps_scale": "NVDEC + CUDA (fps → scale → download)",
                     "nvdec": "NVDEC + CPU filters",
                     "cpu": "CPU",
-                }.get(str(result.get("processing_mode") or "cpu"), str(result.get("processing_mode") or "cpu"))
+                }.get(processing_mode, processing_mode)
+                decoder_label = (
+                    "hardware decoder"
+                    if processing_mode in {"nvdec_cuda_fps_scale", "nvdec"}
+                    else f"software decoder ({result.get('decoder_threads', 'auto')} threads)"
+                )
                 self._add_log(
                     "manager",
                     f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s) · "
-                    f"{mode_label} · decoder {decoder_threads_label} threads · "
+                    f"{mode_label} · {decoder_label} · "
                     f"filters/encoder {result.get('processing_threads', 1)} threads · "
                     f"{generation_seconds:.2f} s.{benchmark_note}"
                 )
