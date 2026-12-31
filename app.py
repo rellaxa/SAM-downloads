@@ -3235,7 +3235,7 @@ class Manager:
         return return_code, detail
 
     @staticmethod
-    def _parse_storyboard_benchmark(log_path: Path) -> dict[str, Any]:
+    def _parse_storyboard_benchmark(log_path: Path, mode: str | None = None) -> dict[str, Any]:
         """Aggregate codec calls, per-filter latency, fps throughput and FFmpeg wall time."""
         step_pattern = re.compile(
             r"^\s*bench:\s*(\d+)\s+user\s+(\d+)\s+sys\s+(\d+)\s+real\s+(.+?)\s*$",
@@ -3259,11 +3259,18 @@ class Manager:
             name: {"calls": 0, "user_us": 0, "sys_us": 0, "real_us": 0}
             for name in ("decode", "encode", "flush", "other")
         }
-        filter_order = ("fps", "scale", "pad", "tile")
-        # In modern FFmpeg, bench logs use Parsed_bench_N and the filter graph
-        # assigns stop nodes 2, 5, 8 and 11. Older versions log only [bench @ ptr],
-        # so those retain the pointer-order fallback below.
-        parsed_bench_stages = {2: "fps", 5: "scale", 8: "pad", 11: "tile"}
+        cuda_mode = mode == "nvdec_cuda_fps_scale"
+        filter_order = (
+            ("fps", "scale", "download", "pad", "tile")
+            if cuda_mode else ("fps", "scale", "pad", "tile")
+        )
+        # Parsed_bench_N uses graph-node indexes. The CUDA graph has an
+        # additional bench pair around hwdownload + format, so its stop nodes
+        # are 2, 5, 9, 12 and 15 instead of the CPU graph's 2, 5, 8 and 11.
+        parsed_bench_stages = (
+            {2: "fps", 5: "scale", 9: "download", 12: "pad", 15: "tile"}
+            if cuda_mode else {2: "fps", 5: "scale", 8: "pad", 11: "tile"}
+        )
         filter_contexts: list[str] = []
         filter_stats: dict[str, dict[str, Any]] = {}
         fps_flow = None
@@ -3347,6 +3354,8 @@ class Manager:
             item["timing_scope"] = (
                 "per_sheet_batch_latency_including_upstream_wait" if name == "tile" else
                 "per_output_frame_latency" if name == "fps" else
+                "cuda_filter_submission_latency_only_async_work_may_continue" if cuda_mode and name == "scale" else
+                "hwdownload_wait_including_pending_cuda_work_and_host_transfer" if name == "download" else
                 "per_frame_latency"
             )
         return {
@@ -3362,7 +3371,10 @@ class Manager:
                 "The fps stage samples frames emitted by fps, not every dropped input frame. "
                 "The tile value is per-sheet batch latency and includes upstream processing/waiting; "
                 "it is not tile-only CPU time. "
-                "Summed codec-call real times may overlap during concurrent processing. "
+                + ("The CUDA scale value measures host-side submission only; the separate hwdownload value "
+                   "includes waiting for pending CUDA work and copying frames to system memory. "
+                   if cuda_mode else "")
+                + "Summed codec-call real times may overlap during concurrent processing. "
                 "FFmpeg average_cores is (user_seconds + sys_seconds) / real_seconds."
             ),
         }
@@ -3452,8 +3464,7 @@ class Manager:
                     return ",".join((
                         f"bench=start,{fps_filter},bench=stop",
                         f"bench=start,{cuda_scale_filter},bench=stop",
-                        "hwdownload",
-                        "format=nv12",
+                        "bench=start,hwdownload,format=nv12,bench=stop",
                         f"bench=start,{pad_filter},bench=stop",
                         f"bench=start,{tile_filter},bench=stop",
                     ))
@@ -3494,7 +3505,7 @@ class Manager:
                     capture_benchmark_only=benchmark_enabled,
                 )
                 if benchmark_enabled:
-                    benchmark_summary = self._parse_storyboard_benchmark(benchmark_log)
+                    benchmark_summary = self._parse_storyboard_benchmark(benchmark_log, mode)
                 sheet_paths = sorted(attempt_dir.glob(f"*.{extension}"))
                 if return_code == 0 and not sheet_paths:
                     return_code = 1
@@ -3722,10 +3733,22 @@ class Manager:
                                     f"{label} Σreal {stage_seconds:.2f} s / {calls:,} calls"
                                 )
                         filters = benchmark.get("filter_stages") or {}
-                        for filter_name in ("fps", "scale", "pad", "tile"):
+                        is_cuda_pipeline = result.get("processing_mode") == "nvdec_cuda_fps_scale"
+                        filter_order = (
+                            ("fps", "scale", "download", "pad", "tile")
+                            if is_cuda_pipeline else ("fps", "scale", "pad", "tile")
+                        )
+                        filter_labels = {
+                            "fps": "fps per-frame",
+                            "scale": "CUDA scale submit" if is_cuda_pipeline else "scale per-frame",
+                            "download": "hwdownload wait+transfer",
+                            "pad": "pad per-frame",
+                            "tile": "tile batch latency",
+                        }
+                        for filter_name in filter_order:
                             filter_metrics = filters.get(filter_name) or {}
                             if filter_metrics.get("samples"):
-                                filter_label = "tile batch latency" if filter_name == "tile" else f"{filter_name} per-frame"
+                                filter_label = filter_labels[filter_name]
                                 benchmark_parts.append(
                                     f"{filter_label} avg {float(filter_metrics.get('avg_ms') or 0):.3f} ms "
                                     f"(n={int(filter_metrics['samples']):,})"
@@ -5091,7 +5114,7 @@ def main() -> None:
     url = f"http://{host}:{port}"
     print("=" * 64)
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
-    print("Stream Archive Manager 2.4.14")
+    print("Stream Archive Manager 2.4.15")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
