@@ -75,7 +75,7 @@ Storyboard generation prefers the **NVIDIA NVDEC + CUDA** path when the configur
 - The selected processing mode is stored in `storyboard/index.json` and shown in the manager log.
 - WebP is preferred; JPEG is used as a fallback when the configured FFmpeg build does not provide the WebP encoder.
 - A running generation can be cancelled from the archive card. Queued work can also be removed before it starts.
-- The manager log reports the selected CPU thread count and elapsed generation time.
+- The manager log reports the selected hardware/software backend, decoder type, filter/encoder thread count, and elapsed generation time.
 - The storyboard `index.json` stores processing details, source-file information, generation duration, and start/completion timestamps.
 - For a diagnostic run, launch `Start-Storyboard-Benchmark.bat`. It measures decoder/encoder calls and adds per-filter timing for `fps`, `scale`, `pad`, and `tile`. The filter metrics and input/output frame counts are stored in `index.json`; the normal launcher does not enable debug logging.
 
