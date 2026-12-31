@@ -3409,7 +3409,23 @@ class Manager:
             tile_filter = (
                 f"tile={self.STORYBOARD_COLUMNS}x{self.STORYBOARD_ROWS}:padding=0:margin=0"
             )
-            video_filter = ",".join((fps_filter, scale_filter, pad_filter, tile_filter))
+            cpu_video_filter = ",".join((fps_filter, scale_filter, pad_filter, tile_filter))
+            cuda_scale_filter = (
+                f"scale_cuda={self.STORYBOARD_WIDTH}:{self.STORYBOARD_HEIGHT}:"
+                "force_original_aspect_ratio=decrease:format=nv12"
+            )
+            # Keep timestamp-only frame selection on CUDA surfaces. The old
+            # order downloaded every scaled frame before fps discarded ~99%.
+            # fps is metadata-only, so only selected 2-second frames are scaled
+            # and transferred to system memory.
+            cuda_video_filter = ",".join((
+                fps_filter,
+                cuda_scale_filter,
+                "hwdownload",
+                "format=nv12",
+                pad_filter,
+                tile_filter,
+            ))
             timeout = max(1800, min(86400, int(duration * 3 + 600)))
             # Reserve roughly half the logical cores for filters and half for encoding.
             thread_count = max(1, min((os.cpu_count() or 2) // 2, 8))
@@ -3427,34 +3443,52 @@ class Manager:
                     if decoder_threads not in (1, 8):
                         raise RuntimeError("Decoder benchmark threads must be 1 or 8.")
             benchmark_options = ["-benchmark_all", "-benchmark", "-nostats"] if benchmark_enabled else []
-            if benchmark_enabled:
-                video_filter = ",".join((
+            benchmark_summary: dict[str, Any] | None = None
+
+            def make_benchmark_filter(mode: str, base_filter: str) -> str:
+                if not benchmark_enabled:
+                    return base_filter
+                if mode == "nvdec_cuda_fps_scale":
+                    return ",".join((
+                        f"bench=start,{fps_filter},bench=stop",
+                        f"bench=start,{cuda_scale_filter},bench=stop",
+                        "hwdownload",
+                        "format=nv12",
+                        f"bench=start,{pad_filter},bench=stop",
+                        f"bench=start,{tile_filter},bench=stop",
+                    ))
+                return ",".join((
                     f"bench=start,{fps_filter},bench=stop",
                     f"bench=start,{scale_filter},bench=stop",
                     f"bench=start,{pad_filter},bench=stop",
                     f"bench=start,{tile_filter},bench=stop",
                 ))
-            benchmark_summary: dict[str, Any] | None = None
 
-            def run_cpu_attempt(extension: str) -> tuple[int, str, list[Path]]:
+            def run_storyboard_attempt(
+                mode: str,
+                input_options: list[str],
+                base_filter: str,
+                extension: str,
+            ) -> tuple[int, str, Path, list[Path]]:
                 nonlocal benchmark_summary
-                attempt_dir = temp_dir / extension
+                attempt_dir = temp_dir / f"{mode}-{extension}"
                 attempt_dir.mkdir(parents=True, exist_ok=True)
                 pattern = str(attempt_dir / f"%06d.{extension}")
                 if extension == "webp":
                     codec_args = ["-c:v", "libwebp", "-quality", "76", "-compression_level", "4"]
                 else:
                     codec_args = ["-c:v", "mjpeg", "-q:v", "5"]
+                video_filter = make_benchmark_filter(mode, base_filter)
                 command = [
                     ffmpeg, "-hide_banner", "-loglevel", "debug" if benchmark_enabled else "error",
                     "-nostdin", "-y", *benchmark_options,
                     *(["-threads:v", str(decoder_threads)] if decoder_threads is not None else []),
-                    "-i", str(video_path),
+                    *input_options, "-i", str(video_path),
                     "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", video_filter, "-fps_mode", "vfr",
                     "-filter_threads", str(thread_count), "-threads:v", str(thread_count),
                     *codec_args, "-f", "image2", pattern,
                 ]
-                benchmark_log = attempt_dir / f"ffmpeg-{extension}.log"
+                benchmark_log = attempt_dir / f"ffmpeg-{mode}-{extension}.log"
                 return_code, detail = self._run_storyboard_ffmpeg(
                     key, command, timeout, benchmark_log,
                     capture_benchmark_only=benchmark_enabled,
@@ -3465,20 +3499,60 @@ class Manager:
                 if return_code == 0 and not sheet_paths:
                     return_code = 1
                     detail = "FFmpeg completed without producing storyboard sheets."
-                return return_code, detail, sheet_paths
+                return return_code, detail, attempt_dir, sheet_paths
 
-            return_code, ffmpeg_detail, sheet_paths = run_cpu_attempt("webp")
-            self._raise_if_storyboard_cancelled(key)
-            if return_code != 0 and any(token in ffmpeg_detail.lower() for token in (
-                "unknown encoder 'libwebp'", "encoder 'libwebp' not found", "unknown encoder: libwebp"
-            )):
-                image_extension = "jpg"
+            def missing_webp_encoder(detail: str) -> bool:
+                lowered = detail.lower()
+                return any(token in lowered for token in (
+                    "unknown encoder 'libwebp'",
+                    "encoder 'libwebp' not found",
+                    "unknown encoder: libwebp",
+                ))
+
+            acceleration_modes = (
+                (
+                    "nvdec_cuda_fps_scale",
+                    ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"],
+                    cuda_video_filter,
+                ),
+                ("nvdec", ["-hwaccel", "cuda"], cpu_video_filter),
+                ("cpu", [], cpu_video_filter),
+            )
+            selected_attempt: tuple[str, str, Path, list[Path]] | None = None
+            last_ffmpeg_detail = ""
+            for mode, input_options, base_filter in acceleration_modes:
                 self._raise_if_storyboard_cancelled(key)
-                return_code, ffmpeg_detail, sheet_paths = run_cpu_attempt("jpg")
-            self._raise_if_storyboard_cancelled(key)
-            if return_code != 0:
-                detail = (ffmpeg_detail or "FFmpeg could not generate storyboard images.")[-1800:]
+                for extension in ("webp", "jpg"):
+                    return_code, ffmpeg_detail, attempt_dir, sheet_paths = run_storyboard_attempt(
+                        mode, input_options, base_filter, extension
+                    )
+                    self._raise_if_storyboard_cancelled(key)
+                    if return_code == 0:
+                        selected_attempt = (mode, extension, attempt_dir, sheet_paths)
+                        break
+                    last_ffmpeg_detail = ffmpeg_detail or last_ffmpeg_detail
+                    if extension == "webp" and missing_webp_encoder(ffmpeg_detail):
+                        continue
+                    break
+                if selected_attempt is not None:
+                    break
+
+            if selected_attempt is None:
+                detail = (last_ffmpeg_detail or "FFmpeg could not generate storyboard images.")[-1800:]
                 raise RuntimeError(detail)
+
+            processing_mode, image_extension, selected_dir, selected_paths = selected_attempt
+            sheet_paths = []
+            for source_path in selected_paths:
+                destination = temp_dir / source_path.name
+                source_path.replace(destination)
+                sheet_paths.append(destination)
+            # Discard failed attempt logs and temporary folders before committing
+            # the completed storyboard directory.
+            for child_dir in list(temp_dir.iterdir()):
+                if child_dir.is_dir():
+                    shutil.rmtree(child_dir, ignore_errors=True)
+            sheet_paths.sort(key=lambda path: path.name)
 
             self._begin_storyboard_finalizing(key)
             sheet_paths = sorted(sheet_paths, key=lambda path: path.name)
@@ -3521,7 +3595,7 @@ class Manager:
                 "frame_count": frame_count,
                 "duration_seconds": duration,
                 "image_format": image_extension,
-                "processing_mode": "cpu",
+                "processing_mode": processing_mode,
                 "processing_threads": thread_count,
                 "decoder_threads": decoder_threads if decoder_threads is not None else "auto",
                 "generation_seconds": round(max(0.0, time.monotonic() - started_at), 3),
@@ -3555,7 +3629,7 @@ class Manager:
                 "sheet_count": len(sheets),
                 "duration_seconds": duration,
                 "image_format": image_extension,
-                "processing_mode": "cpu",
+                "processing_mode": processing_mode,
                 "processing_threads": thread_count,
                 "decoder_threads": decoder_threads if decoder_threads is not None else "auto",
             }
@@ -3676,10 +3750,15 @@ class Manager:
                     else:
                         benchmark_note = " · FFmpeg benchmark unavailable"
                 decoder_threads_label = result.get("decoder_threads", "auto")
+                mode_label = {
+                    "nvdec_cuda_fps_scale": "NVDEC + CUDA (fps → scale → download)",
+                    "nvdec": "NVDEC + CPU filters",
+                    "cpu": "CPU",
+                }.get(str(result.get("processing_mode") or "cpu"), str(result.get("processing_mode") or "cpu"))
                 self._add_log(
                     "manager",
                     f"Storyboard ready for {session_dir.name}: {result.get('sheet_count')} sheet(s) · "
-                    f"CPU · decoder {decoder_threads_label} threads · "
+                    f"{mode_label} · decoder {decoder_threads_label} threads · "
                     f"filters/encoder {result.get('processing_threads', 1)} threads · "
                     f"{generation_seconds:.2f} s.{benchmark_note}"
                 )
@@ -4659,7 +4738,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.4.13"
+    server_version = "StreamArchiveManager/2.4.14"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -5003,7 +5082,7 @@ def main() -> None:
     url = f"http://{host}:{port}"
     print("=" * 64)
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
-    print("Stream Archive Manager 2.4.13")
+    print("Stream Archive Manager 2.4.14")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
