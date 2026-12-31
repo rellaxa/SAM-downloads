@@ -3634,20 +3634,22 @@ class Manager:
                     if benchmark.get("available"):
                         stages = benchmark.get("stages") or {}
                         benchmark_parts = []
-                        for stage_name in ("decode", "encode", "flush"):
+                        for stage_name in ("decode", "other", "encode", "flush"):
                             metrics = stages.get(stage_name) or {}
                             calls = int(metrics.get("calls") or 0)
                             if calls:
                                 stage_seconds = float(metrics.get("real_seconds") or 0.0)
+                                label = "other (between codec calls)" if stage_name == "other" else stage_name
                                 benchmark_parts.append(
-                                    f"{stage_name} Σreal {stage_seconds:.2f} s / {calls:,} calls"
+                                    f"{label} Σreal {stage_seconds:.2f} s / {calls:,} calls"
                                 )
                         filters = benchmark.get("filter_stages") or {}
                         for filter_name in ("fps", "scale", "pad", "tile"):
                             filter_metrics = filters.get(filter_name) or {}
                             if filter_metrics.get("samples"):
+                                filter_label = "tile batch latency" if filter_name == "tile" else f"{filter_name} per-frame"
                                 benchmark_parts.append(
-                                    f"{filter_name} avg {float(filter_metrics.get('avg_ms') or 0):.3f} ms "
+                                    f"{filter_label} avg {float(filter_metrics.get('avg_ms') or 0):.3f} ms "
                                     f"(n={int(filter_metrics['samples']):,})"
                                 )
                         missing_filters = benchmark.get("missing_filter_stages") or []
@@ -4657,7 +4659,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.4.11"
+    server_version = "StreamArchiveManager/2.4.12"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -5001,7 +5003,7 @@ def main() -> None:
     url = f"http://{host}:{port}"
     print("=" * 64)
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
-    print("Stream Archive Manager 2.4.11")
+    print("Stream Archive Manager 2.4.12")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
