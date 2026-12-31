@@ -21,7 +21,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo Starting Stream Archive Manager 2.4.9 with HTML5 Video in Google Chrome...
+echo Starting Stream Archive Manager 2.4.10 with HTML5 Video in Google Chrome...
 "%PYTHON%" app.py --chrome
 if errorlevel 1 (
   echo.

@@ -1,3 +1,6 @@
+2.4.10
+- Fixed Windows FFmpeg filter benchmark parsing: MSVC's %p pointer format may omit the 0x prefix, which previously caused all fps/scale/pad/tile measurements to be discarded. The parser now accepts both prefixed and unprefixed hexadecimal context addresses.
+
 2.4.9
 - Fixed per-filter storyboard benchmark parsing for both legacy [bench @ ...] and modern [Parsed_bench_N @ ...] FFmpeg log prefixes, with explicit stage mapping for fps, scale, pad and tile.
 - Added missing-stage diagnostics, clarified that tile is measured as per-sheet batch latency (not tile-only CPU time), and recorded FFmpeg process CPU seconds plus average core usage.

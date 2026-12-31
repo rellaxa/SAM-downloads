@@ -3246,7 +3246,7 @@ class Manager:
             re.IGNORECASE,
         )
         filter_pattern = re.compile(
-            r"^\[(?:Parsed_)?bench(?:_(\d+))? @ (0x[0-9a-f]+)\]\s+"
+            r"^\[(?:Parsed_)?bench(?:_(\d+))? @ (?:0[xX])?([0-9a-f]+)\]\s+"
             r"t:([\d.]+)\s+avg:([\d.]+)\s+max:([\d.]+)\s+min:([\d.]+)\s*$",
             re.IGNORECASE,
         )
@@ -4642,7 +4642,7 @@ PLAYER_BOOTSTRAP = r"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StreamArchiveManager/2.4.9"
+    server_version = "StreamArchiveManager/2.4.10"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep the terminal quiet; application logs live in the dashboard.
@@ -4986,7 +4986,7 @@ def main() -> None:
     url = f"http://{host}:{port}"
     print("=" * 64)
     chrome_mode = "--chrome" in sys.argv or "--html5" in sys.argv
-    print("Stream Archive Manager 2.4.9")
+    print("Stream Archive Manager 2.4.10")
     print(f"Local dashboard: {url}")
     if chrome_mode:
         print("Playback engine: Google Chrome HTML5 Video (Chromium media pipeline)")
