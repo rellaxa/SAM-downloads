@@ -29,6 +29,7 @@ echo Filter threads: 8
 echo Encoder threads: 8
 echo.
 echo FFmpeg decoder, encoder, and per-filter timings are enabled.
+echo NVDEC tests report CUDA scale submission separately from hwdownload wait/transfer.
 echo This diagnostic mode adds logging overhead and should be used only for a test generation.
 echo.
 
