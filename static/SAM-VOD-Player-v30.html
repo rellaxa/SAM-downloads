@@ -2102,6 +2102,7 @@
   async function toggleFullscreen() {
     if (window.__SAM_NATIVE_MODE && window.samNative &&
         typeof window.samNative.setFullscreen === 'function') {
+      const shouldFollowLatest = !userScrolled;
       const active = !videoPanel.classList.contains('native-fullscreen');
       videoPanel.classList.toggle('native-fullscreen', active);
       window.samNative.setFullscreen(active);
@@ -2110,6 +2111,7 @@
       requestAnimationFrame(() => {
         refreshAndRescheduleTimelinePreview();
         scheduleVolumePopupAlignment();
+        restoreChatLatestAfterLayout(shouldFollowLatest);
       });
       return;
     }
@@ -2403,13 +2405,17 @@
   $('goLiveButton').addEventListener('click', jumpToLiveEdge);
   $('fullscreenButton').addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
+    const shouldFollowLatest = !userScrolled;
     const active = document.fullscreenElement === videoPanel || videoPanel.classList.contains('native-fullscreen');
     updateFullscreenButton(active);
     // Fullscreen temporarily removes the video panel from the grid's normal flow.
     // Re-apply the remembered chat percentage after the browser restores the grid.
     requestAnimationFrame(() => {
       applyChatWidth(false);
-      requestAnimationFrame(() => applyChatWidth(false));
+      requestAnimationFrame(() => {
+        applyChatWidth(false);
+        restoreChatLatestAfterLayout(shouldFollowLatest);
+      });
     });
     revealVideoControls();
   });
@@ -2519,6 +2525,17 @@
     userScrolled = distanceFromBottom > CHAT_FOLLOW_BOTTOM_THRESHOLD_PX;
     chatJumpLatest.classList.toggle('visible', entries.length > 0 && userScrolled);
     chatJumpLatest.setAttribute('aria-hidden', String(!(entries.length > 0 && userScrolled)));
+  }
+  function restoreChatLatestAfterLayout(shouldFollowLatest) {
+    if (!shouldFollowLatest || !chatListElement) return;
+    requestAnimationFrame(() => {
+      chatListElement.scrollTop = chatListElement.scrollHeight;
+      updateChatLatestButton();
+      requestAnimationFrame(() => {
+        chatListElement.scrollTop = chatListElement.scrollHeight;
+        updateChatLatestButton();
+      });
+    });
   }
   function setChatActivityMapHidden(hidden) {
     if (!chatActivityCanvas) return;
@@ -2723,6 +2740,7 @@
   let lastExpandedChatWidthPercent = 15;
   let splitterDragStartPercent = 15;
   let draggingSplitter = false;
+  let splitterWasFollowingLatest = false;
 
   // Keep the 12px handle centered on a stable device-pixel column while its
   // parent follows fractional drag coordinates.
@@ -2789,6 +2807,7 @@
   splitter.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
     if (chatCollapsed) expandChat();
+    splitterWasFollowingLatest = !userScrolled;
     splitterDragStartPercent = chatWidthPercent;
     draggingSplitter = true;
     splitter.setPointerCapture(event.pointerId);
@@ -2804,6 +2823,8 @@
   function stopSplitterDrag(cancelled = false) {
     if (!draggingSplitter) return;
     const collapseRequested = !cancelled && workspaceGrid.classList.contains('collapse-preview');
+    const shouldFollowLatest = splitterWasFollowingLatest;
+    splitterWasFollowingLatest = false;
     draggingSplitter = false;
     workspaceGrid.classList.remove('resizing', 'collapse-preview');
     document.body.classList.remove('resizing');
@@ -2820,6 +2841,7 @@
       lastExpandedChatWidthPercent = chatWidthPercent;
     }
     applyChatWidth(false);
+    restoreChatLatestAfterLayout(shouldFollowLatest);
     try {
       localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent));
       localStorage.setItem(CHAT_COLLAPSED_KEY, '0');
@@ -2829,19 +2851,23 @@
   splitter.addEventListener('pointercancel', () => stopSplitterDrag(true));
   splitter.addEventListener('lostpointercapture', () => stopSplitterDrag(false));
   splitter.addEventListener('dblclick', () => {
+    const shouldFollowLatest = !userScrolled;
     if (chatCollapsed) expandChat();
     setChatWidth(workspace.clientWidth * 0.15);
     lastExpandedChatWidthPercent = chatWidthPercent;
     applyChatWidth(false);
+    restoreChatLatestAfterLayout(shouldFollowLatest);
     try { localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent)); } catch {}
   });
   splitter.addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
+    const shouldFollowLatest = !userScrolled;
     if (chatCollapsed) expandChat();
     const current = workspace.querySelector('.chat-panel').getBoundingClientRect().width;
     setChatWidth(current + (event.key === 'ArrowLeft' ? 16 : -16));
     lastExpandedChatWidthPercent = chatWidthPercent;
+    restoreChatLatestAfterLayout(shouldFollowLatest);
     try { localStorage.setItem(CHAT_WIDTH_KEY, String(chatWidthPercent)); } catch {}
   });
   window.addEventListener('resize', () => {
