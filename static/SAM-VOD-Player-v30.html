@@ -3036,6 +3036,7 @@
       const endExclusive = Math.min(message.length, r.end + 1);
       container.appendChild(document.createTextNode(message.slice(cursor, r.start)));
       const img = document.createElement('img');
+      img.className = 'emote'; img.src = r.url; img.alt = ':' + r.name + ':'; img.loading = 'lazy';
       img.referrerPolicy = 'no-referrer';
       container.appendChild(img);
       cursor = endExclusive;
@@ -3068,6 +3069,8 @@
       for (const badge of badges.slice(0, 5)) {
         const url = badge?.icons?.[0]?.url;
         if (!url) continue;
+        const img = document.createElement('img');
+        img.src = url; img.alt = badge.name || 'badge'; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
         badgeWrap.appendChild(img);
       }
       body.appendChild(badgeWrap);
@@ -3085,6 +3088,15 @@
     body.appendChild(text);
     row.appendChild(body);
     return row;
+  }
+  function makeChatRowSafely(entry, index) {
+    try {
+      return makeChatRow(entry);
+    } catch (error) {
+      // A malformed event must not abort the render after earlier rows were appended.
+      console.error(`[SAM] Skipped chat event at index ${index}: failed to render its row.`, error);
+      return null;
+    }
   }
   function updateChatReadouts(upper, visibleCount, displayTime, firstEligibleIndex) {
     const eligibleUpper = Math.max(0, upper - firstEligibleIndex);
@@ -3143,7 +3155,8 @@
       for (let i = Math.max(lastRenderedIndex, start); i < upper; i++) {
         const entry = entries[i];
         if (!entry || !chatEntryMatchesQuery(entry, query)) continue;
-        const row = makeChatRow(entry);
+        const row = makeChatRowSafely(entry, i);
+        if (!row) continue;
         row.dataset.entryIndex = String(i);
         list.appendChild(row);
         visibleCount++;
@@ -3159,7 +3172,8 @@
       for (let i = start; i < upper; i++) {
         const entry = entries[i];
         if (!entry || !chatEntryMatchesQuery(entry, query)) continue;
-        const row = makeChatRow(entry);
+        const row = makeChatRowSafely(entry, i);
+        if (!row) continue;
         row.dataset.entryIndex = String(i);
         fragment.appendChild(row);
         visibleCount++;
